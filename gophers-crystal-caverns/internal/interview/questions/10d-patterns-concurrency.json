@@ -1,0 +1,917 @@
+{
+  "topic": {
+    "id": "patterns-concurrency",
+    "name": "Design patterns: concurrency and resilience",
+    "reference": ".agents/skills/golang-pro/references/concurrency.md"
+  },
+  "questions": [
+    {
+      "id": "pat-circuit-breaker",
+      "level": "senior",
+      "prompt": "Explain the circuit breaker pattern and its states. How would you implement one in Go?",
+      "keyPoints": [
+        {
+          "point": "Three states: closed (normal), open (fail fast), half-open (trial requests)",
+          "weight": 3,
+          "keywords": [
+            "closed",
+            "open",
+            "half-open"
+          ]
+        },
+        {
+          "point": "Trips to open after a failure threshold, and returns errors immediately while open",
+          "weight": 3,
+          "keywords": [
+            "threshold",
+            "fail fast",
+            "immediately",
+            "trip"
+          ]
+        },
+        {
+          "point": "After a cooldown, half-open lets a few requests through to test recovery",
+          "weight": 2,
+          "keywords": [
+            "cooldown",
+            "timeout",
+            "test",
+            "trial"
+          ]
+        },
+        {
+          "point": "Track state with a mutex and counters; libraries like sony/gobreaker exist",
+          "weight": 2,
+          "keywords": [
+            "mutex",
+            "counter",
+            "gobreaker"
+          ]
+        }
+      ],
+      "modelAnswer": "A circuit breaker protects callers and a struggling dependency. Closed is normal: calls pass through and failures are counted. When failures cross a threshold, say 5 in a row or 50 percent in a window, it trips to open and returns ErrOpen immediately without calling the dependency, so you fail fast. After a cooldown it moves to half-open and lets a few trial requests through: success closes it, failure opens it again. In Go, a struct with a mutex, state, counters and timestamps wraps the call; sony/gobreaker is a well-known library.",
+      "followUp": "How do retries and circuit breakers interact?",
+      "explanation": {
+        "steps": [
+          "Closed: calls go through; failures are counted.",
+          "Too many failures: open; calls fail immediately.",
+          "Cooldown passes: half-open; a few trial calls.",
+          "Trial succeeds: closed. Fails: open again."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "cl",
+              "label": "CLOSED (normal)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "op",
+              "label": "OPEN (fail fast)",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "hf",
+              "label": "HALF-OPEN (trial)",
+              "kind": "func",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "cl",
+              "to": "op",
+              "label": "failures ≥ threshold"
+            },
+            {
+              "from": "op",
+              "to": "hf",
+              "label": "after cooldown"
+            },
+            {
+              "from": "hf",
+              "to": "cl",
+              "label": "trial succeeds"
+            },
+            {
+              "from": "hf",
+              "to": "op",
+              "label": "trial fails",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Breaker states and the transitions between them."
+        }
+      }
+    },
+    {
+      "id": "pat-circuit-breaker-scope",
+      "level": "senior",
+      "prompt": "Should a circuit breaker be per service, per endpoint or per host? What else do you pair it with?",
+      "keyPoints": [
+        {
+          "point": "Scope it to the failure domain: usually per downstream host or endpoint",
+          "weight": 3,
+          "keywords": [
+            "per host",
+            "per endpoint",
+            "failure domain"
+          ]
+        },
+        {
+          "point": "Too broad a breaker lets one bad endpoint block healthy ones",
+          "weight": 3,
+          "keywords": [
+            "too broad",
+            "healthy",
+            "one bad"
+          ]
+        },
+        {
+          "point": "Pair it with timeouts, retries with backoff, and a fallback",
+          "weight": 2,
+          "keywords": [
+            "timeout",
+            "retr",
+            "fallback"
+          ]
+        },
+        {
+          "point": "Expose breaker state as metrics",
+          "weight": 2,
+          "keywords": [
+            "metric",
+            "state",
+            "alert"
+          ]
+        }
+      ],
+      "modelAnswer": "Scope the breaker to the failure domain. If one replica or one slow endpoint is failing, a single breaker for the whole service would also block the healthy parts, so per host or per endpoint is usually right. Pair it with per-call timeouts (or the breaker never sees slow calls as failures), bounded retries with backoff for transient errors, and a fallback such as cached data or a degraded response while open. Export the breaker state and trip counts as metrics so you can alert when it opens.",
+      "followUp": "Why must the timeout be shorter than the client's own deadline?",
+      "explanation": {
+        "steps": [
+          "Ask: what fails together? That's the breaker's scope.",
+          "One breaker per endpoint or host.",
+          "Timeouts turn slowness into countable failures.",
+          "Fallbacks keep users served while open."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "client",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "b1",
+              "label": "breaker: /search",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b2",
+              "label": "breaker: /checkout",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "s1",
+              "label": "search (failing)",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "s2",
+              "label": "checkout (healthy)",
+              "kind": "service",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "b1",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "b2",
+              "label": ""
+            },
+            {
+              "from": "b1",
+              "to": "s1",
+              "label": "OPEN",
+              "style": "dashed"
+            },
+            {
+              "from": "b2",
+              "to": "s2",
+              "label": "CLOSED"
+            }
+          ],
+          "caption": "Narrow breakers keep healthy endpoints available."
+        }
+      }
+    },
+    {
+      "id": "pat-pipeline-generator",
+      "level": "mid",
+      "prompt": "What is the generator pattern in Go, and how does it start a pipeline?",
+      "keyPoints": [
+        {
+          "point": "A function that starts a goroutine and returns a receive-only channel of values",
+          "weight": 3,
+          "keywords": [
+            "returns a channel",
+            "<-chan",
+            "receive-only",
+            "starts a goroutine"
+          ]
+        },
+        {
+          "point": "The goroutine sends values then closes the channel",
+          "weight": 3,
+          "keywords": [
+            "close"
+          ]
+        },
+        {
+          "point": "Accept a context so it can stop early",
+          "weight": 2,
+          "keywords": [
+            "context",
+            "ctx"
+          ]
+        },
+        {
+          "point": "Stages chain by taking an input channel and returning an output channel",
+          "weight": 2,
+          "keywords": [
+            "chain",
+            "input channel",
+            "output channel"
+          ]
+        }
+      ],
+      "modelAnswer": "A generator is a function like func gen(ctx context.Context, nums ...int) <-chan int that starts a goroutine, sends each value on a channel it owns, closes it when done, and returns the receive-only channel immediately. It's the first stage of a pipeline: each later stage takes an input channel and returns its own output channel, so stages chain as sq(ctx, gen(ctx, 1, 2, 3)). Every send selects on ctx.Done() so the generator stops early if the consumer goes away.",
+      "followUp": "How would you write the same generator as a Go 1.23 iterator?",
+      "explanation": {
+        "steps": [
+          "gen starts a goroutine and returns out right away.",
+          "The goroutine sends each value, then closes out.",
+          "The next stage ranges over out and returns its own channel.",
+          "ctx lets every stage stop early."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g",
+              "label": "gen(ctx, 1,2,3)",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "c1",
+              "label": "<-chan int",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "sq",
+              "label": "sq(ctx, in)",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "c2",
+              "label": "<-chan int",
+              "kind": "channel",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "range in main",
+              "kind": "func",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "g",
+              "to": "c1",
+              "label": "send, close"
+            },
+            {
+              "from": "c1",
+              "to": "sq",
+              "label": ""
+            },
+            {
+              "from": "sq",
+              "to": "c2",
+              "label": "send, close"
+            },
+            {
+              "from": "c2",
+              "to": "m",
+              "label": ""
+            }
+          ],
+          "caption": "Each stage returns a channel that feeds the next."
+        }
+      }
+    },
+    {
+      "id": "pat-pipeline-errors",
+      "level": "senior",
+      "prompt": "How do you handle errors in a multi-stage channel pipeline?",
+      "keyPoints": [
+        {
+          "point": "Send a result type carrying either a value or an error down the pipeline",
+          "weight": 3,
+          "keywords": [
+            "result type",
+            "value or an error",
+            "err field"
+          ]
+        },
+        {
+          "point": "Or cancel the shared context on the first fatal error (errgroup)",
+          "weight": 3,
+          "keywords": [
+            "errgroup",
+            "cancel",
+            "first"
+          ]
+        },
+        {
+          "point": "Each stage forwards or stops based on the error",
+          "weight": 2,
+          "keywords": [
+            "forward",
+            "stop",
+            "skip"
+          ]
+        },
+        {
+          "point": "Decide per error whether it's fatal or per-item",
+          "weight": 2,
+          "keywords": [
+            "fatal",
+            "per-item",
+            "per item"
+          ]
+        }
+      ],
+      "modelAnswer": "First decide whether an error is per-item (one bad record) or fatal (the database is down). For per-item errors, send a Result{Value, Err} down the pipeline so each stage can skip or forward failed items and the sink collects them. For fatal errors, run the stages in an errgroup with a shared context: the failing stage returns its error, the context is cancelled, every stage's select on ctx.Done() fires, and g.Wait() returns the first error.",
+      "followUp": "How would you report which input produced each error?",
+      "explanation": {
+        "steps": [
+          "Per-item error: wrap it in a Result and keep going.",
+          "Fatal error: return it from the stage.",
+          "errgroup cancels ctx; other stages exit.",
+          "The sink or g.Wait() reports errors."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s1",
+              "label": "read",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s2",
+              "label": "parse",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "save",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "sink",
+              "label": "sink (collect Result.Err)",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "eg",
+              "label": "errgroup ctx",
+              "kind": "channel",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "s1",
+              "to": "s2",
+              "label": "Result"
+            },
+            {
+              "from": "s2",
+              "to": "s3",
+              "label": "Result{Err} for bad rows"
+            },
+            {
+              "from": "s3",
+              "to": "sink",
+              "label": ""
+            },
+            {
+              "from": "s3",
+              "to": "eg",
+              "label": "DB down → cancel",
+              "style": "dashed"
+            },
+            {
+              "from": "eg",
+              "to": "s1",
+              "label": "stop",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Per-item errors flow as data; fatal errors cancel everything."
+        }
+      }
+    },
+    {
+      "id": "pat-fanin-merge",
+      "level": "mid",
+      "prompt": "Write (describe) a merge function that fans in several channels into one.",
+      "keyPoints": [
+        {
+          "point": "Start one goroutine per input channel that copies values to the output",
+          "weight": 3,
+          "keywords": [
+            "one goroutine per",
+            "copies",
+            "per input"
+          ]
+        },
+        {
+          "point": "A WaitGroup tracks them; close the output after all finish",
+          "weight": 3,
+          "keywords": [
+            "waitgroup",
+            "close the output",
+            "after all"
+          ]
+        },
+        {
+          "point": "Sends select on ctx.Done() to avoid leaks",
+          "weight": 2,
+          "keywords": [
+            "ctx.done",
+            "select",
+            "leak"
+          ]
+        },
+        {
+          "point": "Output order is not preserved",
+          "weight": 2,
+          "keywords": [
+            "order",
+            "not preserved",
+            "interleav"
+          ]
+        }
+      ],
+      "modelAnswer": "func merge(ctx context.Context, cs ...<-chan T) <-chan T creates out, then starts one goroutine per input channel that ranges over it and forwards each value to out, selecting on ctx.Done() so a departed consumer doesn't leak them. A WaitGroup counts those goroutines, and one more goroutine waits on it and closes out, so the consumer's range ends once every input is drained. Values interleave, so order across inputs is not preserved.",
+      "followUp": "How does reflect.Select let you merge a dynamic number of channels?",
+      "explanation": {
+        "steps": [
+          "For each input, start a copier goroutine.",
+          "Copiers forward values to out.",
+          "wg counts copiers; when all are done, close(out).",
+          "Consumer ranges over out."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "in A",
+              "kind": "channel",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "in B",
+              "kind": "channel",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "in C",
+              "kind": "channel",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "m",
+              "label": "merge (copier per input + wg)",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "out",
+              "label": "out (closed when all done)",
+              "kind": "channel",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "m",
+              "to": "out",
+              "label": ""
+            }
+          ],
+          "caption": "Fan-in merges many channels into one."
+        }
+      }
+    },
+    {
+      "id": "pat-fanout-work",
+      "level": "mid",
+      "prompt": "When does fan-out actually speed things up, and when doesn't it?",
+      "keyPoints": [
+        {
+          "point": "It helps when a stage is slow and its work items are independent",
+          "weight": 3,
+          "keywords": [
+            "independent",
+            "slow"
+          ]
+        },
+        {
+          "point": "It helps I/O-bound work most, and CPU-bound work only up to the number of cores",
+          "weight": 3,
+          "keywords": [
+            "i/o-bound",
+            "io-bound",
+            "cores",
+            "cpu-bound"
+          ]
+        },
+        {
+          "point": "Shared locks or a single downstream bottleneck erase the gain",
+          "weight": 2,
+          "keywords": [
+            "lock",
+            "bottleneck",
+            "contention"
+          ]
+        },
+        {
+          "point": "Coordination overhead makes tiny work items slower",
+          "weight": 2,
+          "keywords": [
+            "overhead",
+            "tiny",
+            "small"
+          ]
+        }
+      ],
+      "modelAnswer": "Fan-out helps when one stage is the slow part and its items are independent. I/O-bound work, like HTTP calls, benefits most because workers spend time waiting; CPU-bound work only scales up to the number of cores. It doesn't help when every worker contends on the same lock or the same downstream bottleneck, like one database table, and for tiny items the channel and scheduling overhead can make it slower than a plain loop. Profile first, then fan out the stage that dominates.",
+      "followUp": "How would you find which stage to fan out?",
+      "explanation": {
+        "steps": [
+          "Find the slowest stage.",
+          "Check items are independent.",
+          "I/O-bound: many workers; CPU-bound: about one per core.",
+          "Watch for shared locks and tiny work items."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "in",
+              "label": "input",
+              "kind": "channel",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "w1",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w3",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "lock",
+              "label": "shared lock / single DB",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "in",
+              "to": "w1",
+              "label": ""
+            },
+            {
+              "from": "in",
+              "to": "w2",
+              "label": ""
+            },
+            {
+              "from": "in",
+              "to": "w3",
+              "label": ""
+            },
+            {
+              "from": "w1",
+              "to": "lock",
+              "label": "contention",
+              "style": "dashed"
+            },
+            {
+              "from": "w2",
+              "to": "lock",
+              "label": "",
+              "style": "dashed"
+            },
+            {
+              "from": "w3",
+              "to": "lock",
+              "label": "",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Fan-out stops helping when workers share a bottleneck."
+        }
+      }
+    },
+    {
+      "id": "pat-workerpool-generic",
+      "level": "senior",
+      "prompt": "Design a reusable, generic worker pool type in Go. What does its API look like?",
+      "keyPoints": [
+        {
+          "point": "Generic over input and output: Pool[In, Out] with a func(ctx, In) (Out, error)",
+          "weight": 3,
+          "keywords": [
+            "[in, out",
+            "generic",
+            "type parameter",
+            "pool["
+          ]
+        },
+        {
+          "point": "Fixed worker count set at construction",
+          "weight": 2,
+          "keywords": [
+            "worker count",
+            "fixed",
+            "n workers"
+          ]
+        },
+        {
+          "point": "Run or Submit takes a context and returns results and errors",
+          "weight": 3,
+          "keywords": [
+            "context",
+            "ctx",
+            "results"
+          ]
+        },
+        {
+          "point": "Handles shutdown and doesn't leak goroutines",
+          "weight": 2,
+          "keywords": [
+            "shutdown",
+            "leak",
+            "close",
+            "wait"
+          ]
+        }
+      ],
+      "modelAnswer": "type Pool[In, Out any] struct { workers int; fn func(context.Context, In) (Out, error) } with New(workers, fn). A simple API is Run(ctx, inputs []In) ([]Out, error): it starts N workers, feeds inputs through a channel, writes each result at its index, cancels on the first error, and waits for all workers before returning, so nothing leaks. For streaming, Process(ctx, in <-chan In) <-chan Result[Out] returns a channel closed after all workers finish. This repo's internal/workerpool is a similar design.",
+      "followUp": "How would you add per-job timeouts to this API?",
+      "explanation": {
+        "steps": [
+          "Pool[In, Out] stores worker count and the job func.",
+          "Run starts N workers over a jobs channel.",
+          "Workers write results[i]; first error cancels ctx.",
+          "Wait for all workers, then return results or the error."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "api",
+              "label": "Run(ctx, []In)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "jobs",
+              "label": "jobs chan In",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "N workers: fn(ctx, in)",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "res",
+              "label": "[]Out by index",
+              "kind": "store",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "api",
+              "to": "jobs",
+              "label": "feed"
+            },
+            {
+              "from": "jobs",
+              "to": "w",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "res",
+              "label": "results[i]"
+            },
+            {
+              "from": "w",
+              "to": "api",
+              "label": "first error cancels",
+              "style": "dashed"
+            }
+          ],
+          "caption": "A generic pool hides channels behind a small API."
+        }
+      }
+    },
+    {
+      "id": "pat-workerpool-vs-errgroup",
+      "level": "mid",
+      "prompt": "When would you write your own worker pool instead of using errgroup.SetLimit?",
+      "keyPoints": [
+        {
+          "point": "errgroup.SetLimit covers most bounded fan-out with first-error cancellation",
+          "weight": 3,
+          "keywords": [
+            "errgroup",
+            "setlimit",
+            "most"
+          ]
+        },
+        {
+          "point": "Write your own for long-lived pools fed by a queue or stream",
+          "weight": 3,
+          "keywords": [
+            "long-lived",
+            "queue",
+            "stream"
+          ]
+        },
+        {
+          "point": "Or when workers need per-worker state like a connection",
+          "weight": 2,
+          "keywords": [
+            "per-worker",
+            "connection",
+            "state"
+          ]
+        },
+        {
+          "point": "Or to collect all errors, or control backpressure and metrics",
+          "weight": 2,
+          "keywords": [
+            "all errors",
+            "backpressure",
+            "metric"
+          ]
+        }
+      ],
+      "modelAnswer": "For a batch of tasks with bounded concurrency and stop-on-first-error, errgroup with SetLimit is the right default: less code, fewer bugs. Write your own pool when the pool is long-lived and fed by a queue or stream rather than a known list, when each worker needs its own expensive state like a connection or a parser, when you need to collect all errors instead of the first, or when you want explicit control over backpressure, queue depth metrics and graceful draining.",
+      "followUp": "What metrics would you expose from a custom pool?",
+      "explanation": {
+        "steps": [
+          "Known list of tasks, stop on first error: errgroup.SetLimit.",
+          "Endless stream or queue: long-lived pool.",
+          "Workers need their own connection: pool.",
+          "Need all errors or backpressure control: pool."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "Batch or stream?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "eg",
+              "label": "batch → errgroup.SetLimit",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "stream / per-worker state → custom pool",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "eg",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "p",
+              "label": ""
+            }
+          ],
+          "caption": "Default to errgroup; build a pool for long-lived or stateful workers."
+        }
+      }
+    }
+  ]
+}

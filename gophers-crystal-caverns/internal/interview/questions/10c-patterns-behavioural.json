@@ -1,0 +1,2501 @@
+{
+  "topic": {
+    "id": "patterns-behavioural",
+    "name": "Design patterns: behavioural",
+    "reference": ".agents/skills/golang-pro/references/interfaces.md"
+  },
+  "questions": [
+    {
+      "id": "pat-strategy",
+      "level": "mid",
+      "prompt": "How do you implement the strategy pattern in Go? Compare an interface with a function type.",
+      "keyPoints": [
+        {
+          "point": "Define an interface like PricingStrategy with one method and swap implementations",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "swap",
+            "implementation"
+          ]
+        },
+        {
+          "point": "For a single method, a function type (type PriceFunc func(Order) Money) is simpler",
+          "weight": 3,
+          "keywords": [
+            "function type",
+            "func type",
+            "first-class",
+            "simpler"
+          ]
+        },
+        {
+          "point": "Inject the strategy into the struct that uses it",
+          "weight": 2,
+          "keywords": [
+            "inject",
+            "field",
+            "pass"
+          ]
+        },
+        {
+          "point": "sort.Slice with a less func is a standard library example",
+          "weight": 2,
+          "keywords": [
+            "sort.slice",
+            "less",
+            "slices.sortfunc"
+          ]
+        }
+      ],
+      "modelAnswer": "Strategy means swapping an algorithm at runtime. One option is an interface, type Pricer interface { Price(Order) Money }, with implementations like RegularPricer and SalePricer, injected into a Checkout struct field. When the strategy is a single method with no state, a function type is simpler: type PriceFunc func(Order) Money, and you pass a function or closure. The standard library does this everywhere, for example slices.SortFunc taking a comparison function.",
+      "followUp": "When does the interface version win over a function type?",
+      "explanation": {
+        "steps": [
+          "Checkout needs a pricing rule.",
+          "It holds a Pricer (interface) or PriceFunc (function).",
+          "Inject regular or sale pricing at construction.",
+          "Checkout code never changes when rules change."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "co",
+              "label": "Checkout{pricer}",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "Pricer / PriceFunc",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "regular pricing",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "sale pricing",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "co",
+              "to": "i",
+              "label": "uses"
+            },
+            {
+              "from": "r",
+              "to": "i",
+              "label": "implements"
+            },
+            {
+              "from": "s",
+              "to": "i",
+              "label": "implements"
+            }
+          ],
+          "caption": "Inject the algorithm; swap it without changing the caller."
+        }
+      }
+    },
+    {
+      "id": "pat-strategy-table",
+      "level": "mid",
+      "prompt": "You have a big switch on file format (csv, json, xml) in several places. How would you refactor it with a strategy table?",
+      "keyPoints": [
+        {
+          "point": "Define a common interface like Parser or Encoder",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "parser",
+            "encoder",
+            "common"
+          ]
+        },
+        {
+          "point": "Build a map from format name to implementation",
+          "weight": 3,
+          "keywords": [
+            "map"
+          ]
+        },
+        {
+          "point": "Look up once and return an error for unknown formats",
+          "weight": 2,
+          "keywords": [
+            "unknown",
+            "error",
+            "lookup"
+          ]
+        },
+        {
+          "point": "Adding a format means adding one entry, not editing every switch",
+          "weight": 2,
+          "keywords": [
+            "one entry",
+            "add",
+            "without editing"
+          ]
+        }
+      ],
+      "modelAnswer": "Define an interface, type Parser interface { Parse(io.Reader) ([]Record, error) }, and implement it for CSV, JSON and XML. Replace the scattered switch statements with one map, var parsers = map[string]Parser{\"csv\": csvParser{}, \"json\": jsonParser{}, ...}. Code looks up the parser once and returns a clear error for an unknown format. Adding YAML means writing one type and one map entry instead of editing every switch.",
+      "followUp": "How would you make the map safe if plugins register at runtime?",
+      "explanation": {
+        "steps": [
+          "Identify the operation the switch chooses: parsing.",
+          "Put it behind an interface.",
+          "One map: format → parser.",
+          "p, ok := parsers[format]; if !ok { return error }."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "in",
+              "label": "format = \"json\"",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "parsers map",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "csvParser",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "j",
+              "label": "jsonParser",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "x",
+              "label": "xmlParser",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "in",
+              "to": "m",
+              "label": "lookup"
+            },
+            {
+              "from": "m",
+              "to": "j",
+              "label": "found"
+            }
+          ],
+          "caption": "A map of strategies replaces repeated switches."
+        }
+      }
+    },
+    {
+      "id": "pat-observer",
+      "level": "mid",
+      "prompt": "Implement the observer (pub/sub) pattern in Go with channels. What do you do about slow subscribers?",
+      "keyPoints": [
+        {
+          "point": "A broker keeps a list of subscriber channels and sends each event to all of them",
+          "weight": 3,
+          "keywords": [
+            "subscriber",
+            "list",
+            "each",
+            "broadcast"
+          ]
+        },
+        {
+          "point": "Protect the subscriber list with a mutex",
+          "weight": 2,
+          "keywords": [
+            "mutex"
+          ]
+        },
+        {
+          "point": "Slow subscribers: use buffered channels and drop or time out instead of blocking everyone",
+          "weight": 3,
+          "keywords": [
+            "drop",
+            "buffered",
+            "slow",
+            "time out",
+            "non-blocking"
+          ]
+        },
+        {
+          "point": "Provide Unsubscribe that removes and closes the channel",
+          "weight": 2,
+          "keywords": [
+            "unsubscribe",
+            "close"
+          ]
+        }
+      ],
+      "modelAnswer": "A Broker holds a map of subscriber channels guarded by a mutex. Subscribe creates a buffered channel, adds it and returns it; Unsubscribe removes it and closes it. Publish loops over subscribers and sends the event to each. The danger is a slow subscriber blocking the publisher and everyone else, so send with select and a default case to drop events (and count drops), or use a short timeout, and give each subscriber a buffer to absorb bursts.",
+      "followUp": "When would you use a message broker like NATS or Kafka instead?",
+      "explanation": {
+        "steps": [
+          "Subscribe: make a buffered channel and register it.",
+          "Publish: send the event to every channel.",
+          "Full channel? select default drops it instead of blocking.",
+          "Unsubscribe: remove and close the channel."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "pub",
+              "label": "publisher",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "b",
+              "label": "broker (mutex + subs)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s1",
+              "label": "subscriber A",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "s2",
+              "label": "subscriber B",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "slow subscriber",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "pub",
+              "to": "b",
+              "label": "Publish(e)"
+            },
+            {
+              "from": "b",
+              "to": "s1",
+              "label": "ch <- e"
+            },
+            {
+              "from": "b",
+              "to": "s2",
+              "label": "ch <- e"
+            },
+            {
+              "from": "b",
+              "to": "s3",
+              "label": "full → drop",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Fan events out to subscribers without letting one block the rest."
+        }
+      }
+    },
+    {
+      "id": "pat-observer-callbacks",
+      "level": "mid",
+      "prompt": "Observer with callbacks instead of channels: what are the trade-offs?",
+      "keyPoints": [
+        {
+          "point": "Register functions (func(Event)) that the subject calls on each event",
+          "weight": 3,
+          "keywords": [
+            "func(event)",
+            "callback",
+            "register"
+          ]
+        },
+        {
+          "point": "Callbacks run synchronously on the publisher's goroutine unless you spawn goroutines",
+          "weight": 3,
+          "keywords": [
+            "synchronous",
+            "publisher's goroutine",
+            "same goroutine",
+            "block"
+          ]
+        },
+        {
+          "point": "A panicking or slow callback affects the publisher",
+          "weight": 2,
+          "keywords": [
+            "panic",
+            "slow"
+          ]
+        },
+        {
+          "point": "Don't hold the lock while calling callbacks, to avoid deadlocks",
+          "weight": 2,
+          "keywords": [
+            "lock",
+            "deadlock",
+            "copy the list"
+          ]
+        }
+      ],
+      "modelAnswer": "Callbacks are simple: observers register func(Event) and the subject calls each one. But they run synchronously on the publisher's goroutine, so a slow callback slows publishing and a panicking one can crash it unless you recover. You also must not hold the subscriber-list mutex while calling callbacks, because a callback that unsubscribes would deadlock; copy the list under the lock, then call outside it. Channels decouple timing better; callbacks are fine for fast, in-process hooks.",
+      "followUp": "How do you let a callback unsubscribe itself safely?",
+      "explanation": {
+        "steps": [
+          "Observers register func(Event).",
+          "Publish copies the list under the lock.",
+          "Releases the lock, then calls each callback.",
+          "Each callback runs on the publisher's goroutine."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "p",
+              "label": "publisher",
+              "kind": "func"
+            },
+            {
+              "id": "l",
+              "label": "listeners",
+              "kind": "store"
+            },
+            {
+              "id": "cb",
+              "label": "callback",
+              "kind": "func"
+            }
+          ],
+          "messages": [
+            {
+              "from": "p",
+              "to": "l",
+              "label": "lock, copy list, unlock"
+            },
+            {
+              "from": "p",
+              "to": "cb",
+              "label": "call cb(e) synchronously"
+            },
+            {
+              "from": "cb",
+              "to": "p",
+              "label": "returns (slow = publisher waits)"
+            }
+          ],
+          "caption": "Callbacks run inline; copy the list and never call under the lock."
+        }
+      }
+    },
+    {
+      "id": "pat-state",
+      "level": "mid",
+      "prompt": "What is the state pattern, and how would you model an order that can be pending, paid, shipped or cancelled in Go?",
+      "keyPoints": [
+        {
+          "point": "Behaviour depends on the current state, and only certain transitions are allowed",
+          "weight": 3,
+          "keywords": [
+            "current state",
+            "transition",
+            "allowed"
+          ]
+        },
+        {
+          "point": "Put the allowed transitions in one place, like a table, and not in if statements all over the code",
+          "weight": 4,
+          "keywords": [
+            "table",
+            "map[",
+            "one place",
+            "in a map",
+            "a map"
+          ]
+        },
+        {
+          "point": "Reject an illegal transition with an error",
+          "weight": 2,
+          "keywords": [
+            "error",
+            "reject",
+            "illegal",
+            "invalid"
+          ]
+        },
+        {
+          "point": "Alternative: one type per state behind an interface, or state functions that return the next state",
+          "weight": 1,
+          "keywords": [
+            "one type per state",
+            "type per state",
+            "state function",
+            "statefn",
+            "returns the next state",
+            "interface"
+          ]
+        }
+      ],
+      "modelAnswer": "With the state pattern, what an object does depends on its current state, and only some transitions are allowed. The textbook version has one type per state behind an interface. For an order, where the states differ mainly in what may come next, a table is shorter and easier to check:\n```go\ntype State string\n\nconst (\n\tPending   State = \"pending\"\n\tPaid      State = \"paid\"\n\tShipped   State = \"shipped\"\n\tCancelled State = \"cancelled\"\n)\n\n// next lists every allowed transition. What isn't here is illegal.\nvar next = map[State][]State{\n\tPending: {Paid, Cancelled},\n\tPaid:    {Shipped, Cancelled},\n}\n\ntype Order struct {\n\tID    int\n\tstate State\n}\n\nfunc NewOrder(id int) *Order { return &Order{ID: id, state: Pending} }\n\nfunc (o *Order) State() State { return o.state }\n\nfunc (o *Order) To(s State) error {\n\tif !slices.Contains(next[o.state], s) {\n\t\treturn fmt.Errorf(\"order %d: can't go from %s to %s\", o.ID, o.state, s)\n\t}\n\to.state = s\n\treturn nil\n}\n```\nThe state field is unexported, so the only way to change it is To, and the rules can't be skipped from another package. I can test every pair of states in one loop. I'd use one type per state when each state has a lot of behaviour of its own. Go has a third form, a function that returns the next state function. The lexer in text/template/parse works like that: type stateFn func(*lexer) stateFn.",
+      "followUp": "Shipping must also send an email. Where does that code go?",
+      "explanation": {
+        "steps": [
+          "A new order starts as pending.",
+          "To(Paid) looks up pending in the table. Paid is listed, so the order moves.",
+          "To(Shipped) works from paid, and then nothing may follow.",
+          "To(Cancelled) from shipped isn't in the table, so it returns an error."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "p",
+              "label": "pending",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "a",
+              "label": "paid",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "shipped",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "cancelled",
+              "kind": "service",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "p",
+              "to": "a",
+              "label": "pay"
+            },
+            {
+              "from": "a",
+              "to": "s",
+              "label": "ship"
+            },
+            {
+              "from": "p",
+              "to": "c",
+              "label": "cancel"
+            },
+            {
+              "from": "a",
+              "to": "c",
+              "label": "cancel"
+            },
+            {
+              "from": "s",
+              "to": "c",
+              "label": "not allowed",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Every solid arrow is a line in the table."
+        }
+      }
+    },
+    {
+      "id": "pat-state-race",
+      "level": "senior",
+      "prompt": "Your order type checks every transition in Go, and it is well tested. Still, an order was paid and cancelled at the same moment: the customer was charged, and the order is cancelled. How can that happen, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "Two requests, often on two instances, each load the order as pending, so both checks pass",
+          "weight": 3,
+          "keywords": [
+            "both load",
+            "both read",
+            "each load",
+            "each read",
+            "two instances",
+            "both see",
+            "same old state",
+            "both checks",
+            "stale"
+          ]
+        },
+        {
+          "point": "An in-memory check, or a Go mutex, can't protect a row that several instances share",
+          "weight": 2,
+          "keywords": [
+            "mutex",
+            "in memory",
+            "in-memory",
+            "several instances",
+            "other instance",
+            "multiple instances"
+          ]
+        },
+        {
+          "point": "Make the transition a conditional update: UPDATE ... SET state = new WHERE id = ... AND state = old",
+          "weight": 4,
+          "keywords": [
+            "and state =",
+            "where state",
+            "conditional update",
+            "compare-and-swap",
+            "compare and swap",
+            "for update"
+          ]
+        },
+        {
+          "point": "If no row was updated, somebody was faster: reload and decide again",
+          "weight": 1,
+          "keywords": [
+            "no row",
+            "0 rows",
+            "zero rows",
+            "rows affected",
+            "rowsaffected",
+            "affected rows"
+          ]
+        }
+      ],
+      "modelAnswer": "Both requests loaded the order as pending, maybe on two instances of the service. Both checks passed, because each one looked at its own copy, and then both saved. A Go mutex doesn't help across instances. The database has to do the check and the change in one step:\n```go\nvar ErrChanged = errors.New(\"order changed in the meantime\")\n\ntype execer interface { // *sql.DB and *sql.Tx both have it\n\tExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)\n}\n\nfunc Transition(ctx context.Context, db execer, id int, from, to string) error {\n\tres, err := db.ExecContext(ctx,\n\t\t`UPDATE orders SET state = $1 WHERE id = $2 AND state = $3`, to, id, from)\n\tif err != nil {\n\t\treturn fmt.Errorf(\"move order %d to %s: %w\", id, to, err)\n\t}\n\tn, err := res.RowsAffected()\n\tif err != nil {\n\t\treturn err\n\t}\n\tif n == 0 {\n\t\treturn ErrChanged // somebody else was faster\n\t}\n\treturn nil\n}\n```\nThe second UPDATE waits for the first one's row lock, then checks the condition again, finds paid instead of pending, and changes 0 rows. I keep the transition table in Go for a clear error message, and the WHERE clause is what makes it safe. Charging the card is the other half: first win the transition, for example from pending to charging, and only then call the payment provider, with an idempotency key. Then a cancel that comes too late gets ErrChanged and has to become a refund.",
+      "followUp": "The service crashes after the order moved to charging. How does the order ever leave that state?",
+      "explanation": {
+        "steps": [
+          "Request A and request B both read pending.",
+          "Both checks in Go say yes. Without protection, both writes succeed.",
+          "With AND state = 'pending', A's update changes 1 row.",
+          "B's update finds paid, changes 0 rows and returns ErrChanged."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "a",
+              "label": "pay request",
+              "kind": "service"
+            },
+            {
+              "id": "db",
+              "label": "order row",
+              "kind": "store"
+            },
+            {
+              "id": "b",
+              "label": "cancel request",
+              "kind": "service"
+            }
+          ],
+          "messages": [
+            {
+              "from": "a",
+              "to": "db",
+              "label": "read: pending"
+            },
+            {
+              "from": "b",
+              "to": "db",
+              "label": "read: pending"
+            },
+            {
+              "from": "a",
+              "to": "db",
+              "label": "UPDATE ... AND pending"
+            },
+            {
+              "from": "db",
+              "to": "a",
+              "label": "1 row: paid"
+            },
+            {
+              "from": "b",
+              "to": "db",
+              "label": "UPDATE ... AND pending"
+            },
+            {
+              "from": "db",
+              "to": "b",
+              "label": "0 rows: ErrChanged",
+              "style": "dashed"
+            }
+          ],
+          "caption": "The WHERE clause checks the state at the moment of the change."
+        }
+      }
+    },
+    {
+      "id": "pat-command",
+      "level": "mid",
+      "prompt": "What is the command pattern? Show how you would build undo with it in Go. When is a plain function enough?",
+      "keyPoints": [
+        {
+          "point": "Turn an action into a value that you can store, pass around and run later",
+          "weight": 4,
+          "keywords": [
+            "into a value",
+            "as a value",
+            "as an object",
+            "into an object",
+            "store",
+            "run later",
+            "run it later",
+            "pass around"
+          ]
+        },
+        {
+          "point": "Each command knows how to do and how to undo its action",
+          "weight": 3,
+          "keywords": [
+            "do and undo",
+            "undo function",
+            "how to undo",
+            "undo method",
+            "its undo",
+            "calls undo",
+            "old value",
+            "old name",
+            "two functions",
+            "do()",
+            "opposite"
+          ]
+        },
+        {
+          "point": "The history is a stack: undo runs the last command's undo first",
+          "weight": 2,
+          "keywords": [
+            "stack",
+            "last command",
+            "history",
+            "reverse order",
+            "last one first"
+          ]
+        },
+        {
+          "point": "If you only need to run it, a func() error is enough",
+          "weight": 1,
+          "keywords": [
+            "func()",
+            "closure",
+            "only need to run"
+          ]
+        }
+      ],
+      "modelAnswer": "The command pattern turns an action into a value, so you can store it, put it in a queue, log it or undo it. In Go, if I only need to run something later, a func() error is the whole pattern. For undo, a command has two functions, and the history is a stack:\n```go\ntype Command struct {\n\tName     string\n\tDo, Undo func() error\n}\n\ntype History struct{ done []Command }\n\nfunc (h *History) Run(c Command) error {\n\tif err := c.Do(); err != nil {\n\t\treturn fmt.Errorf(\"%s: %w\", c.Name, err) // failed: nothing to undo\n\t}\n\th.done = append(h.done, c)\n\treturn nil\n}\n\nfunc (h *History) Undo() error {\n\tif len(h.done) == 0 {\n\t\treturn nil\n\t}\n\tc := h.done[len(h.done)-1]\n\tif err := c.Undo(); err != nil {\n\t\treturn fmt.Errorf(\"undo %s: %w\", c.Name, err)\n\t}\n\th.done = h.done[:len(h.done)-1]\n\treturn nil\n}\n\n// Rename remembers the old name, which is all that undo needs.\nfunc Rename(title *string, to string) Command {\n\told := *title\n\treturn Command{\n\t\tName: \"rename\",\n\t\tDo:   func() error { *title = to; return nil },\n\t\tUndo: func() error { *title = old; return nil },\n\t}\n}\n```\nThe same shape is used for a saga, where each step of a distributed process has a compensating step. exec.Cmd in the standard library is also a command in this sense: you describe the program to run, and start it later. Some actions have no real undo, like a sent email. Then the undo is a second action, such as a correction.",
+      "followUp": "How would you add redo?",
+      "explanation": {
+        "steps": [
+          "Rename stores the new and the old title in a Command.",
+          "Run calls Do, and puts the command on the stack.",
+          "Undo takes the last command from the stack and calls its Undo.",
+          "The title is the old one again, and the stack is one shorter."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "r",
+              "label": "Rename(title, \"B\")",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "h",
+              "label": "Run: Do, then push",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "stack: rename",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "t",
+              "label": "title: A, then B",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "u",
+              "label": "Undo: pop, title = A",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "r",
+              "to": "h",
+              "label": "command"
+            },
+            {
+              "from": "h",
+              "to": "s",
+              "label": "push"
+            },
+            {
+              "from": "h",
+              "to": "t",
+              "label": "changes"
+            },
+            {
+              "from": "s",
+              "to": "u",
+              "label": "last one"
+            },
+            {
+              "from": "u",
+              "to": "t",
+              "label": "restores",
+              "style": "dashed"
+            }
+          ],
+          "caption": "A stored action can also be taken back."
+        }
+      }
+    },
+    {
+      "id": "pat-command-queue",
+      "level": "senior",
+      "prompt": "You queue background work as func() values in a channel. After every deploy some jobs are missing, and you can't see or retry a failed one. What is the problem, and how do you redesign the commands?",
+      "keyPoints": [
+        {
+          "point": "A closure exists only in the memory of one process; it can't be stored, logged or sent",
+          "weight": 4,
+          "keywords": [
+            "in memory",
+            "only in the memory",
+            "can't be stored",
+            "cannot be stored",
+            "can't be serial",
+            "cannot be serial",
+            "can't serial",
+            "not serial",
+            "lost when"
+          ]
+        },
+        {
+          "point": "Make the command data: a kind plus a payload, such as JSON",
+          "weight": 3,
+          "keywords": [
+            "payload",
+            "json",
+            "as data",
+            "kind",
+            "serializable",
+            "serialisable"
+          ]
+        },
+        {
+          "point": "A registry maps each kind to its handler",
+          "weight": 1,
+          "keywords": [
+            "registry",
+            "handler",
+            "maps each kind"
+          ]
+        },
+        {
+          "point": "Store it in a table or a broker, and expect it to run twice, so handlers must be idempotent",
+          "weight": 2,
+          "keywords": [
+            "idempotent",
+            "twice",
+            "at least once",
+            "table",
+            "broker",
+            "kafka",
+            "rabbitmq",
+            "durable"
+          ]
+        }
+      ],
+      "modelAnswer": "A func() is a command that lives only in the memory of one process. It is lost when the process stops, and you can't look inside it, store it or send it elsewhere. I turn the command into data: a kind and a payload. Each worker has a registry that knows which function handles which kind:\n```go\ntype Job struct {\n\tKind    string          `json:\"kind\"`\n\tPayload json.RawMessage `json:\"payload\"`\n}\n\ntype Registry map[string]func(ctx context.Context, payload json.RawMessage) error\n\n// Handle registers a typed function for one kind of job.\nfunc Handle[T any](r Registry, kind string, fn func(context.Context, T) error) {\n\tr[kind] = func(ctx context.Context, payload json.RawMessage) error {\n\t\tvar v T\n\t\tif err := json.Unmarshal(payload, &v); err != nil {\n\t\t\treturn fmt.Errorf(\"decode %s: %w\", kind, err)\n\t\t}\n\t\treturn fn(ctx, v)\n\t}\n}\n\nfunc (r Registry) Run(ctx context.Context, j Job) error {\n\tfn, ok := r[j.Kind]\n\tif !ok {\n\t\treturn fmt.Errorf(\"no handler for job kind %q\", j.Kind)\n\t}\n\treturn fn(ctx, j.Payload)\n}\n\ntype SendWelcome struct {\n\tUserID int `json:\"user_id\"`\n}\n```\nNow a job is a row in a table or a message in a broker. It survives a deploy, I can read it, count failures and retry it. That has consequences. A job may run twice, for example when a worker dies after doing the work, so handlers must be idempotent. The payload holds ids and not whole objects, because the data may change before the job runs. And old jobs meet new code after a deploy, so I only add fields to a payload, and give an incompatible change a new kind.",
+      "followUp": "How do you make sure that the job is stored if, and only if, the database transaction that created it commits?",
+      "explanation": {
+        "steps": [
+          "A closure in a channel disappears with the process.",
+          "Describe the work as data: kind send_welcome, payload user_id 7.",
+          "Save it before you confirm the request.",
+          "Any worker can load it, find the handler by its kind, and run it."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "f",
+              "label": "func() in a channel",
+              "kind": "channel",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "x",
+              "label": "lost at deploy",
+              "kind": "service",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "j",
+              "label": "Job{kind, payload}",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "t",
+              "label": "jobs table",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "registry by kind",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "sendWelcome(user 7)",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "f",
+              "to": "x",
+              "label": "restart",
+              "style": "dashed"
+            },
+            {
+              "from": "j",
+              "to": "t",
+              "label": "save"
+            },
+            {
+              "from": "t",
+              "to": "r",
+              "label": "load"
+            },
+            {
+              "from": "r",
+              "to": "h",
+              "label": "decode, run"
+            }
+          ],
+          "caption": "Data survives a restart, a closure doesn't."
+        }
+      }
+    },
+    {
+      "id": "pat-chain",
+      "level": "mid",
+      "prompt": "What is the chain of responsibility pattern? Use it to accept an API key, or a session cookie, or reject the request.",
+      "keyPoints": [
+        {
+          "point": "A request goes along a list of handlers, and each one handles it or passes it on",
+          "weight": 4,
+          "keywords": [
+            "passes it on",
+            "pass it on",
+            "passes on",
+            "next handler",
+            "the next one",
+            "next in",
+            "list of handlers",
+            "one after another"
+          ]
+        },
+        {
+          "point": "The sender doesn't know which handler will answer",
+          "weight": 1,
+          "keywords": [
+            "doesn't know which",
+            "does not know which",
+            "decoupl",
+            "which one will"
+          ]
+        },
+        {
+          "point": "Tell not mine apart from wrong: a bad API key must stop the chain",
+          "weight": 3,
+          "keywords": [
+            "not mine",
+            "stop the chain",
+            "stops the chain",
+            "invalid key",
+            "bad key",
+            "wrong key",
+            "distinguish",
+            "not for me"
+          ]
+        },
+        {
+          "point": "Decide what happens when nobody handles it: here, reject",
+          "weight": 2,
+          "keywords": [
+            "nobody",
+            "no handler",
+            "none of",
+            "end of the chain",
+            "reject by default",
+            "unauthorized",
+            "401"
+          ]
+        }
+      ],
+      "modelAnswer": "A request goes along a list of handlers. Each one either handles it or passes it on, and the sender doesn't know which one will answer. HTTP middleware is the version you see most in Go. For logins, each link checks one kind of credentials:\n```go\n// errNotMine means: I don't handle this request, ask the next one.\nvar errNotMine = errors.New(\"no credentials of this kind\")\nvar ErrUnauthorized = errors.New(\"unauthorized\")\n\ntype Authenticator func(r *http.Request) (user string, err error)\n\nfunc Chain(links ...Authenticator) Authenticator {\n\treturn func(r *http.Request) (string, error) {\n\t\tfor _, link := range links {\n\t\t\tuser, err := link(r)\n\t\t\tif errors.Is(err, errNotMine) {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\treturn user, err // handled: a user or a real error\n\t\t}\n\t\treturn \"\", ErrUnauthorized // nobody handled it\n\t}\n}\n\nfunc APIKey(users map[string]string) Authenticator {\n\treturn func(r *http.Request) (string, error) {\n\t\tkey := r.Header.Get(\"X-API-Key\")\n\t\tif key == \"\" {\n\t\t\treturn \"\", errNotMine\n\t\t}\n\t\tuser, ok := users[key]\n\t\tif !ok {\n\t\t\treturn \"\", ErrUnauthorized // wrong key: stop here\n\t\t}\n\t\treturn user, nil\n\t}\n}\n```\nA session cookie is a second Authenticator, and the setup is Chain(APIKey(keys), SessionCookie(store)). Two decisions matter. First, no credentials of this kind is different from wrong credentials: a request with a bad key must fail, and not get a second chance with its cookie. Second, the end of the chain must have an answer, and for security that answer is no. The order is part of the behaviour, so I build the chain in one place.",
+      "followUp": "How does this differ from middleware, where every link usually runs?",
+      "explanation": {
+        "steps": [
+          "The request has no API key, so the first link says not mine.",
+          "The chain asks the next link, which finds a valid cookie and returns the user.",
+          "A wrong API key is a real error, so the chain stops there.",
+          "If no link recognises the request, the chain ends with unauthorized."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "r",
+              "label": "request",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "a",
+              "label": "API key?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "session cookie?",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "n",
+              "label": "ErrUnauthorized",
+              "kind": "data",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "u",
+              "label": "user",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "b",
+              "label": "wrong key: stop",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "r",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "c",
+              "label": "not mine"
+            },
+            {
+              "from": "c",
+              "to": "n",
+              "label": "not mine",
+              "style": "dashed"
+            },
+            {
+              "from": "a",
+              "to": "b",
+              "label": "invalid",
+              "style": "dashed"
+            },
+            {
+              "from": "c",
+              "to": "u",
+              "label": "valid"
+            }
+          ],
+          "caption": "Each link answers or passes the request on."
+        }
+      }
+    },
+    {
+      "id": "pat-chain-broken",
+      "level": "junior",
+      "prompt": "This auth middleware answers 401 for a missing token, but the handler behind it still runs: if token == \"\" { http.Error(w, \"unauthorized\", 401) }; next.ServeHTTP(w, r). What is wrong? And in which order do you put recovery, logging and auth?",
+      "keyPoints": [
+        {
+          "point": "The return is missing: http.Error only writes the response, it doesn't stop the function",
+          "weight": 5,
+          "keywords": [
+            "return"
+          ]
+        },
+        {
+          "point": "So next still runs, and an unauthorized request can change data",
+          "weight": 2,
+          "keywords": [
+            "still run",
+            "still called",
+            "change data",
+            "still executes",
+            "goes on",
+            "continues",
+            "next runs"
+          ]
+        },
+        {
+          "point": "Order from outside to inside: recovery, logging, auth, handler",
+          "weight": 2,
+          "keywords": [
+            "recovery first",
+            "recover first",
+            "outermost",
+            "outside",
+            "recovery, logging, auth",
+            "recover, log",
+            "recovery, then"
+          ]
+        },
+        {
+          "point": "Test it: with no token, the handler must not be called",
+          "weight": 1,
+          "keywords": [
+            "test"
+          ]
+        }
+      ],
+      "modelAnswer": "After http.Error there is no return. http.Error only writes the status and the text, it doesn't stop the function. So next.ServeHTTP still runs, and a request without a token can change data, although the client sees 401. Each link must either answer or call next, never both:\n```go\nfunc Auth(valid func(token string) bool, next http.Handler) http.Handler {\n\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\tif !valid(r.Header.Get(\"Authorization\")) {\n\t\t\thttp.Error(w, \"unauthorized\", http.StatusUnauthorized)\n\t\t\treturn // the chain ends here\n\t\t}\n\t\tnext.ServeHTTP(w, r)\n\t})\n}\n\nfunc Recover(next http.Handler) http.Handler {\n\treturn http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\tdefer func() {\n\t\t\tif v := recover(); v != nil {\n\t\t\t\tlog.Printf(\"panic: %v\", v)\n\t\t\t\thttp.Error(w, \"internal error\", http.StatusInternalServerError)\n\t\t\t}\n\t\t}()\n\t\tnext.ServeHTTP(w, r)\n\t})\n}\n```\nFrom outside to inside I use Recover(Logging(Auth(handler))). Recovery is outermost, so it catches a panic in any link. Logging is outside auth, so rejected requests are logged too. Auth comes directly before the handlers it protects. And I write a test for the bug itself: send a request without a token, and check that the handler was not called. Checking only for status 401 would have passed with the broken version.",
+      "followUp": "Logging should record the status code. How does it get it from the ResponseWriter?",
+      "explanation": {
+        "steps": [
+          "The token is missing, so http.Error writes 401.",
+          "Without return, the code goes on to the next line.",
+          "next.ServeHTTP runs the protected handler.",
+          "With return, the request stops at the auth link."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "r",
+              "label": "request, no token",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "a",
+              "label": "Auth writes 401",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "h",
+              "label": "handler runs anyway",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "e",
+              "label": "request ends here",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "r",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "h",
+              "label": "no return",
+              "style": "dashed"
+            },
+            {
+              "from": "a",
+              "to": "e",
+              "label": "return"
+            }
+          ],
+          "caption": "A link answers or calls next, never both."
+        }
+      }
+    },
+    {
+      "id": "pat-template-method",
+      "level": "mid",
+      "prompt": "In Java you would write an abstract class with a fixed algorithm and abstract steps. What is that pattern called, and how do you write it in Go, which has no inheritance?",
+      "keyPoints": [
+        {
+          "point": "Template method: the steps and their order are fixed, and the details of some steps vary",
+          "weight": 3,
+          "keywords": [
+            "template method"
+          ]
+        },
+        {
+          "point": "In Go, a normal function holds the algorithm",
+          "weight": 2,
+          "keywords": [
+            "normal function",
+            "ordinary function",
+            "plain function",
+            "a function",
+            "function that"
+          ]
+        },
+        {
+          "point": "The steps that vary come in as an interface or as function parameters",
+          "weight": 4,
+          "keywords": [
+            "interface",
+            "function parameter",
+            "pass the steps",
+            "passed in",
+            "func parameter",
+            "as functions",
+            "callbacks"
+          ]
+        },
+        {
+          "point": "Standard library: sort.Sort with sort.Interface",
+          "weight": 1,
+          "keywords": [
+            "sort.sort",
+            "sort.interface",
+            "container/heap",
+            "heap.interface"
+          ]
+        }
+      ],
+      "modelAnswer": "It is the template method pattern: the algorithm is fixed, and some steps vary. In Go I turn it around. The algorithm is a plain function, and the steps that vary are passed in, as an interface or as functions:\n```go\n// Source is the part that varies.\ntype Source interface {\n\tOpen() (io.ReadCloser, error)\n\tParse(line string) (Record, error)\n}\n\ntype Record struct {\n\tName   string\n\tAmount int\n}\n\n// Import is the fixed part: open, parse each line, save, close.\nfunc Import(src Source, save func(Record) error) (int, error) {\n\trc, err := src.Open()\n\tif err != nil {\n\t\treturn 0, fmt.Errorf(\"open: %w\", err)\n\t}\n\tdefer rc.Close()\n\n\tn := 0\n\tsc := bufio.NewScanner(rc)\n\tfor sc.Scan() {\n\t\trec, err := src.Parse(sc.Text())\n\t\tif err != nil {\n\t\t\treturn n, fmt.Errorf(\"line %d: %w\", n+1, err)\n\t\t}\n\t\tif err := save(rec); err != nil {\n\t\t\treturn n, fmt.Errorf(\"save line %d: %w\", n+1, err)\n\t\t}\n\t\tn++\n\t}\n\treturn n, sc.Err()\n}\n```\nA bank file and a shop file are two small types with Open and Parse. Closing, counting and error messages are written once. If only one step varies, I pass a function, as with save here. The standard library does the same: sort.Sort holds the algorithm, and your type supplies Len, Less and Swap. container/heap works that way too. Compared with an abstract class, the steps are visible in the function's signature, and a test can pass simple fakes.",
+      "followUp": "One source needs an extra step before parsing, but the others don't. How do you add it without changing all of them?",
+      "explanation": {
+        "steps": [
+          "Import decides the order: open, read a line, parse, save, close.",
+          "It calls src.Parse without knowing which format it is.",
+          "The bank source splits by semicolon, the shop source by comma.",
+          "A new format is a new type with two methods. Import doesn't change."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "i",
+              "label": "Import (fixed steps)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "Source (interface)",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "b",
+              "label": "bank file",
+              "kind": "store",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "c",
+              "label": "shop file",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "o",
+              "label": "save(record)",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            }
+          ],
+          "edges": [
+            {
+              "from": "i",
+              "to": "s",
+              "label": "Open, Parse"
+            },
+            {
+              "from": "s",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "i",
+              "to": "o",
+              "label": "each line"
+            }
+          ],
+          "caption": "The function owns the order, the parameter owns the details."
+        }
+      }
+    },
+    {
+      "id": "pat-template-method-embedding",
+      "level": "senior",
+      "prompt": "A colleague ports a Java class to Go. Base has Run(), which calls b.Step(). Child embeds Base and defines its own Step(). Child{}.Run() still calls Base's Step. Why, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "Embedding is composition, not inheritance: a promoted method runs with the embedded Base as its receiver",
+          "weight": 4,
+          "keywords": [
+            "not inheritance",
+            "composition",
+            "receiver is",
+            "receiver is still",
+            "promoted",
+            "no inheritance",
+            "isn't inheritance"
+          ]
+        },
+        {
+          "point": "Inside Run, b is a Base that knows nothing about Child, so there is no virtual dispatch",
+          "weight": 3,
+          "keywords": [
+            "knows nothing",
+            "doesn't know",
+            "no virtual",
+            "virtual dispatch",
+            "virtual method",
+            "no overriding",
+            "doesn't override",
+            "only shadows",
+            "shadow"
+          ]
+        },
+        {
+          "point": "Pass the step in through an interface or a function",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "pass the step",
+            "function",
+            "parameter"
+          ]
+        }
+      ],
+      "modelAnswer": "Embedding isn't inheritance. Child{}.Run() is short for Child{}.Base.Run(), so inside Run the receiver b is a Base. It knows nothing about the Child around it, and b.Step() is always Base's Step. Child's Step only shadows the other one for callers of Child. Go has no virtual methods: the only dynamic dispatch goes through interfaces. So I make the varying step an interface and give it to the function:\n```go\ntype Base struct{}\n\nfunc (Base) Step() string  { return \"base step\" }\nfunc (b Base) Run() string { return \"run: \" + b.Step() } // always Base.Step\n\ntype Child struct{ Base }\n\nfunc (Child) Step() string { return \"child step\" }\n\n// The fix: the algorithm gets the step through an interface.\ntype Stepper interface{ Step() string }\n\nfunc Run(s Stepper) string { return \"run: \" + s.Step() }\n```\nChild{}.Run() returns run: base step, and Run(Child{}) returns run: child step. This bug is easy to miss, because everything compiles and runs. Some people store a reference to the outer value inside Base, like b.self = child. It works, but it is easy to forget, and it breaks when the struct is copied. Embedding is still useful, for reusing methods as they are, or for wrapping an interface and replacing one method when calls come from outside.",
+      "followUp": "http.ResponseWriter is often wrapped by embedding it and defining WriteHeader. Why does that work, while this example doesn't? And when does it fail as well?",
+      "explanation": {
+        "steps": [
+          "Child has no Run of its own, so Go uses the one from Base.",
+          "It is called with the Base part of the Child.",
+          "In Run, b.Step() is fixed at compile time: Base.Step.",
+          "With an interface parameter, the value's real type decides, and Child.Step runs."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "Child{}.Run()",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "Base.Run, b is a Base",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "Base.Step",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "r",
+              "label": "Run(Child{})",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "s is a Stepper",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "k",
+              "label": "Child.Step",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "b",
+              "label": "promoted"
+            },
+            {
+              "from": "b",
+              "to": "s",
+              "label": "always",
+              "style": "dashed"
+            },
+            {
+              "from": "r",
+              "to": "i",
+              "label": ""
+            },
+            {
+              "from": "i",
+              "to": "k",
+              "label": "real type"
+            }
+          ],
+          "caption": "Embedding forwards the call; only an interface picks the method at run time."
+        }
+      }
+    },
+    {
+      "id": "pat-mediator",
+      "level": "mid",
+      "prompt": "What is the mediator pattern? Design a chat room in Go with it. How is it different from observer?",
+      "keyPoints": [
+        {
+          "point": "Objects don't talk to each other directly, they go through one central object",
+          "weight": 4,
+          "keywords": [
+            "central",
+            "through one",
+            "go through",
+            "directly",
+            "in the middle",
+            "hub"
+          ]
+        },
+        {
+          "point": "N participants need N connections to the centre and not one to every other participant",
+          "weight": 2,
+          "keywords": [
+            "n connections",
+            "each other participant",
+            "every other",
+            "n x n",
+            "n^2",
+            "many-to-many",
+            "many to many",
+            "fewer connections",
+            "only know the room",
+            "knows only the room",
+            "only the room"
+          ]
+        },
+        {
+          "point": "The mediator holds the rules, like who gets a message; observer only broadcasts events",
+          "weight": 3,
+          "keywords": [
+            "rules",
+            "decides",
+            "logic",
+            "only broadcasts",
+            "only notifies",
+            "one-way",
+            "one way"
+          ]
+        },
+        {
+          "point": "The room's member map is shared, so protect it with a mutex or one owner goroutine",
+          "weight": 1,
+          "keywords": [
+            "mutex",
+            "owner goroutine",
+            "one goroutine",
+            "lock",
+            "single goroutine"
+          ]
+        }
+      ],
+      "modelAnswer": "With a mediator, objects don't talk to each other directly. They all go through one central object that knows the rules. In a chat, users know only the room, and the room decides who gets what:\n```go\ntype Room struct {\n\tmu      sync.Mutex\n\tmembers map[string]chan<- string\n\tmuted   map[string]bool\n}\n\nfunc NewRoom() *Room {\n\treturn &Room{members: map[string]chan<- string{}, muted: map[string]bool{}}\n}\n\nfunc (r *Room) Join(name string, inbox chan<- string) {\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tr.members[name] = inbox\n}\n\nfunc (r *Room) Mute(name string) {\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tr.muted[name] = true\n}\n\n// Send holds the rules: muted users are ignored, and nobody hears themselves.\nfunc (r *Room) Send(from, text string) {\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif r.muted[from] {\n\t\treturn\n\t}\n\tfor name, inbox := range r.members {\n\t\tif name == from {\n\t\t\tcontinue\n\t\t}\n\t\tselect {\n\t\tcase inbox <- from + \": \" + text:\n\t\tdefault: // full inbox: drop the message, never block the room\n\t\t}\n\t}\n}\n```\nWithout the room, every user would need a connection to every other user, and the mute rule would be copied into each of them. Observer looks similar, but there the subject only broadcasts that something happened, and the subscribers decide what to do. A mediator takes requests from all sides and holds the logic between them. The danger is that it grows until it knows everything, so I give each room or workflow its own mediator.",
+      "followUp": "The chat now runs on three servers. What happens to this design?",
+      "explanation": {
+        "steps": [
+          "Asha, Ravi and Meena join the room, each with an inbox.",
+          "Asha sends hi to the room, and not to the other users.",
+          "The room checks the rules and puts the message in Ravi's and Meena's inbox.",
+          "To add a rule, like muting, you change only the room."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "Asha",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "Ravi",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "Meena",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "r",
+              "label": "Room (rules)",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "muted user",
+              "kind": "service",
+              "col": 0,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "r",
+              "label": "Send(hi)"
+            },
+            {
+              "from": "r",
+              "to": "b",
+              "label": "Asha: hi"
+            },
+            {
+              "from": "r",
+              "to": "c",
+              "label": "Asha: hi"
+            },
+            {
+              "from": "m",
+              "to": "r",
+              "label": "ignored",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Everybody knows the room, nobody knows the others."
+        }
+      }
+    },
+    {
+      "id": "pat-mediator-deadlock",
+      "level": "senior",
+      "prompt": "A hub goroutine passes messages between clients over unbuffered channels. While a client handles a message, it sends a reply to the hub. Under load the whole chat freezes. What happened, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "The hub waits for a client to receive, while that client waits for the hub to receive: a deadlock",
+          "weight": 4,
+          "keywords": [
+            "deadlock",
+            "waits for the hub",
+            "waiting for the hub",
+            "each other",
+            "circular",
+            "both wait",
+            "both block"
+          ]
+        },
+        {
+          "point": "One slow client is enough to block the hub, and so everybody",
+          "weight": 2,
+          "keywords": [
+            "slow client",
+            "one client",
+            "everybody",
+            "everyone",
+            "all clients",
+            "every client"
+          ]
+        },
+        {
+          "point": "Give each client a buffered inbox, and let the hub send without blocking",
+          "weight": 3,
+          "keywords": [
+            "buffered",
+            "non-blocking",
+            "nonblocking",
+            "without blocking",
+            "select with a default",
+            "default case",
+            "never block"
+          ]
+        },
+        {
+          "point": "Decide what to do when the inbox is full: drop the message or disconnect the client",
+          "weight": 1,
+          "keywords": [
+            "drop",
+            "disconnect",
+            "remove the client",
+            "kick"
+          ]
+        }
+      ],
+      "modelAnswer": "It is a deadlock between two goroutines. The hub is blocked sending to the client, and the client is blocked sending its reply to the hub, so neither ever receives. Since the hub serves everybody, all clients stop. The runtime doesn't report it, because other goroutines, like the HTTP server, are still alive. Even without a full deadlock, one slow client would hold up the rest. The rule is that the hub must never wait for a client:\n```go\ntype Message struct{ From, Text string }\n\ntype Client struct {\n\tName  string\n\tInbox chan Message // buffered\n}\n\ntype Hub struct {\n\tIn   chan Message\n\tJoin chan *Client\n}\n\n// Run owns the clients map, so it needs no lock.\nfunc (h *Hub) Run(ctx context.Context) {\n\tclients := map[string]*Client{}\n\tfor {\n\t\tselect {\n\t\tcase <-ctx.Done():\n\t\t\treturn\n\t\tcase c := <-h.Join:\n\t\t\tclients[c.Name] = c\n\t\tcase m := <-h.In:\n\t\t\tfor name, c := range clients {\n\t\t\t\tif name == m.From {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n\t\t\t\tselect {\n\t\t\t\tcase c.Inbox <- m:\n\t\t\t\tdefault: // too slow: disconnect, don't wait\n\t\t\t\t\tdelete(clients, name)\n\t\t\t\t\tclose(c.Inbox)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n```\nThe hub is the only one that sends to an inbox, so it may also close it, and the client's range loop ends. The client can now block on h.In for a moment, but the hub always comes back to receive. I choose what a full inbox means: disconnect, as here, and let the client reconnect, or drop the message if losing one is fine. A bigger buffer alone only makes the freeze rarer. To find such a bug, I look at the goroutine profile from pprof: many goroutines are stuck in chan send.",
+      "followUp": "How do you choose the size of the inbox buffer?",
+      "explanation": {
+        "steps": [
+          "The hub sends a message to client B and waits until B receives.",
+          "B is still handling the last message, and sends a reply to the hub.",
+          "The hub isn't receiving, because it is waiting for B. Both wait forever.",
+          "With a buffered inbox and a non-blocking send, the hub always returns to its loop."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "h",
+              "label": "hub",
+              "kind": "goroutine"
+            },
+            {
+              "id": "b",
+              "label": "client B",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "h",
+              "to": "b",
+              "label": "message 1"
+            },
+            {
+              "from": "b",
+              "to": "h",
+              "label": "reply ... waits for the hub",
+              "style": "dashed"
+            },
+            {
+              "from": "h",
+              "to": "b",
+              "label": "message 2 ... waits for B",
+              "style": "dashed"
+            },
+            {
+              "from": "h",
+              "to": "b",
+              "label": "fix: put it in the inbox"
+            },
+            {
+              "from": "b",
+              "to": "h",
+              "label": "reply is received"
+            }
+          ],
+          "caption": "The hub must never wait for a client."
+        }
+      }
+    },
+    {
+      "id": "pat-memento",
+      "level": "mid",
+      "prompt": "What is the memento pattern, and how would you add save and restore to an editor in Go without exposing its fields?",
+      "keyPoints": [
+        {
+          "point": "Take a snapshot of an object's state, so that it can be restored later",
+          "weight": 4,
+          "keywords": [
+            "snapshot",
+            "saved state",
+            "copy of the state",
+            "copy of its state",
+            "save the state"
+          ]
+        },
+        {
+          "point": "The object creates and reads the snapshot itself; others only keep it and can't look inside",
+          "weight": 3,
+          "keywords": [
+            "opaque",
+            "can't look inside",
+            "cannot look inside",
+            "unexported",
+            "only keep",
+            "only store",
+            "private",
+            "without seeing"
+          ]
+        },
+        {
+          "point": "The snapshot must be a real copy, so later edits don't change it",
+          "weight": 2,
+          "keywords": [
+            "copy",
+            "clone"
+          ]
+        },
+        {
+          "point": "Standard library example: a running hash, like SHA-256, can save and load its state with MarshalBinary and UnmarshalBinary",
+          "weight": 1,
+          "keywords": [
+            "marshalbinary",
+            "binarymarshaler",
+            "sha256",
+            "hash"
+          ]
+        }
+      ],
+      "modelAnswer": "A memento is a snapshot of an object's state that only the object itself can read. Others can keep it and give it back, but they can't look inside or change it. In Go, unexported fields do that across packages:\n```go\ntype Editor struct {\n\tlines  []string\n\tcursor int\n}\n\n// Snapshot is opaque: code outside this package can only store it.\ntype Snapshot struct {\n\tlines  []string\n\tcursor int\n}\n\nfunc (e *Editor) Insert(line string) {\n\te.lines = slices.Insert(e.lines, e.cursor, line)\n\te.cursor++\n}\n\nfunc (e *Editor) Save() Snapshot {\n\treturn Snapshot{lines: slices.Clone(e.lines), cursor: e.cursor}\n}\n\nfunc (e *Editor) Restore(s Snapshot) {\n\te.lines = slices.Clone(s.lines) // the snapshot can be used again\n\te.cursor = s.cursor\n}\n\nfunc (e *Editor) Text() string { return strings.Join(e.lines, \"\\n\") }\n```\nThe undo list lives outside the editor and holds only Snapshot values, so I can change the editor's fields later without breaking it. Save must copy the slice, otherwise the next edit would change the snapshot too. The standard library has an example: the hash that sha256.New returns implements encoding.BinaryMarshaler, so you can save a half-finished hash of a large upload and continue it later. Compared with the command pattern, a memento stores the whole state. That is simpler, because no undo function is needed, but it takes more memory.",
+      "followUp": "How would you store snapshots on disk, and what happens when the Editor struct changes in the next release?",
+      "explanation": {
+        "steps": [
+          "Save copies the lines and the cursor into a Snapshot.",
+          "The undo list keeps it, but can't read its fields.",
+          "The user goes on typing, and only the editor's own slice changes.",
+          "Restore copies the saved lines back."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "e",
+              "label": "Editor",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "Snapshot (opaque)",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "u",
+              "label": "undo list",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "x",
+              "label": "more typing",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "Restore(snapshot)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "e",
+              "to": "s",
+              "label": "Save()"
+            },
+            {
+              "from": "s",
+              "to": "u",
+              "label": "keep"
+            },
+            {
+              "from": "x",
+              "to": "e",
+              "label": "changes"
+            },
+            {
+              "from": "u",
+              "to": "r",
+              "label": "give back"
+            },
+            {
+              "from": "r",
+              "to": "e",
+              "label": "copies back"
+            }
+          ],
+          "caption": "Others keep the snapshot; only the editor can read it."
+        }
+      }
+    },
+    {
+      "id": "pat-memento-memory",
+      "level": "senior",
+      "prompt": "Your editor saves a full snapshot on every key press. After an hour it uses 2 GB, although you already cut the history with h = h[1:]. What are the causes, and what do you change?",
+      "keyPoints": [
+        {
+          "point": "Limit the history to a fixed number of snapshots or bytes",
+          "weight": 2,
+          "keywords": [
+            "limit",
+            "max",
+            "at most",
+            "cap the",
+            "fixed number",
+            "last 100"
+          ]
+        },
+        {
+          "point": "h = h[1:] only moves the start of the slice: the backing array still holds the dropped snapshot, so it isn't freed",
+          "weight": 3,
+          "keywords": [
+            "backing array",
+            "underlying array",
+            "still holds",
+            "still reachable",
+            "still references",
+            "not freed",
+            "isn't freed",
+            "keeps them alive",
+            "garbage"
+          ]
+        },
+        {
+          "point": "Clear the slot, for example with slices.Delete, or use a ring buffer",
+          "weight": 2,
+          "keywords": [
+            "slices.delete",
+            "clear",
+            "ring buffer",
+            "set it to nil",
+            "zero the",
+            "nil out"
+          ]
+        },
+        {
+          "point": "Save less: group key presses, or store only the change (a command or a diff)",
+          "weight": 3,
+          "keywords": [
+            "diff",
+            "only the change",
+            "group",
+            "debounce",
+            "command",
+            "per word",
+            "delta",
+            "fewer snapshots",
+            "what changed"
+          ]
+        }
+      ],
+      "modelAnswer": "There are two causes. First, a full copy for each key press is a lot: a 200 KB document and 10,000 key presses are 2 GB. Second, h = h[1:] doesn't free the dropped snapshot straight away. It only moves the start of the slice. The backing array still holds the old element, so the garbage collector keeps it until an append moves the slice to a new array. slices.Delete moves the rest down and clears the free slot:\n```go\ntype History[T any] struct {\n\tMax   int\n\titems []T\n}\n\nfunc (h *History[T]) Push(s T) {\n\tif len(h.items) == h.Max {\n\t\th.items = slices.Delete(h.items, 0, 1) // also clears the last slot\n\t}\n\th.items = append(h.items, s)\n}\n\nfunc (h *History[T]) Pop() (T, bool) {\n\tvar zero T\n\tn := len(h.items)\n\tif n == 0 {\n\t\treturn zero, false\n\t}\n\ts := h.items[n-1]\n\th.items[n-1] = zero // let the garbage collector free it\n\th.items = h.items[:n-1]\n\treturn s, true\n}\n```\nWith Max = 100, moving 100 small elements per push is cheap. For a long history I'd use a ring buffer. The bigger win is to save less. I group key presses, for example one snapshot per word or per pause. Or I store only what changed, position, old text and new text, which is the command pattern with an undo. A common mix is a full snapshot now and then, with small changes in between. Before and after, I take a heap profile with pprof, to see which allocations are really kept alive.",
+      "followUp": "How would you limit the history by total bytes instead of by count?",
+      "explanation": {
+        "steps": [
+          "Every key press copies the whole document.",
+          "h[1:] hides the oldest copy, but the array behind the slice still points to it.",
+          "slices.Delete moves the others down and clears the last slot, so the oldest copy can be freed.",
+          "Storing changes instead of full copies cuts the size of each step."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "h = h[1:]",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "array: old, s2, s3",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "o",
+              "label": "old snapshot stays alive",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "d",
+              "label": "slices.Delete(h, 0, 1)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "array: s2, s3, empty",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "f",
+              "label": "old snapshot is freed",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "o",
+              "label": "still points",
+              "style": "dashed"
+            },
+            {
+              "from": "d",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "f",
+              "label": ""
+            }
+          ],
+          "caption": "Hiding an element isn't the same as releasing it."
+        }
+      }
+    },
+    {
+      "id": "pat-visitor",
+      "level": "senior",
+      "prompt": "What is the visitor pattern for, and what do Go developers usually write instead?",
+      "keyPoints": [
+        {
+          "point": "Add new operations to a fixed set of types without changing those types",
+          "weight": 4,
+          "keywords": [
+            "new operation",
+            "add operations",
+            "adding operations",
+            "without changing the types",
+            "without changing those types",
+            "without touching the types"
+          ]
+        },
+        {
+          "point": "Classic form: each type has Accept(v), which calls v.VisitX(self); this is double dispatch",
+          "weight": 2,
+          "keywords": [
+            "accept",
+            "double dispatch",
+            "visitx",
+            "visitnum"
+          ]
+        },
+        {
+          "point": "In Go, a type switch does the same with less code",
+          "weight": 3,
+          "keywords": [
+            "type switch",
+            "switch v :=",
+            "switch n :="
+          ]
+        },
+        {
+          "point": "For walking a tree, a function that takes a callback, like ast.Inspect or filepath.WalkDir",
+          "weight": 1,
+          "keywords": [
+            "ast.inspect",
+            "ast.walk",
+            "walkdir",
+            "callback"
+          ]
+        }
+      ],
+      "modelAnswer": "Visitor is for a fixed set of types, like the nodes of a syntax tree, to which you keep adding operations: print, evaluate, check. The classic form gives every type an Accept method that calls the matching Visit method, which is called double dispatch. Languages without a type switch need that. Go has one, so an operation is just a function:\n```go\ntype Expr interface{ isExpr() } // only this package can add types\n\ntype Num struct{ V int }\ntype Add struct{ L, R Expr }\ntype Mul struct{ L, R Expr }\n\nfunc (Num) isExpr() {}\nfunc (Add) isExpr() {}\nfunc (Mul) isExpr() {}\n\nfunc Eval(e Expr) int {\n\tswitch e := e.(type) {\n\tcase Num:\n\t\treturn e.V\n\tcase Add:\n\t\treturn Eval(e.L) + Eval(e.R)\n\tcase Mul:\n\t\treturn Eval(e.L) * Eval(e.R)\n\t}\n\tpanic(fmt.Sprintf(\"Eval: unknown expression %T\", e))\n}\n\n// A second operation. None of the types had to change.\nfunc String(e Expr) string {\n\tswitch e := e.(type) {\n\tcase Num:\n\t\treturn strconv.Itoa(e.V)\n\tcase Add:\n\t\treturn \"(\" + String(e.L) + \" + \" + String(e.R) + \")\"\n\tcase Mul:\n\t\treturn \"(\" + String(e.L) + \" * \" + String(e.R) + \")\"\n\t}\n\tpanic(fmt.Sprintf(\"String: unknown expression %T\", e))\n}\n```\nFor walking a big tree, the Go form is a function with a callback. ast.Inspect calls your function for every node of a Go syntax tree, and filepath.WalkDir does it for files. go/ast also has a Visitor interface with a single Visit method, used by ast.Walk, and there you still write a type switch inside. If the set of operations is fixed and the types keep growing, I do the opposite: one method per operation on an interface.",
+      "followUp": "What do you lose compared with the classic visitor when somebody adds a new node type?",
+      "explanation": {
+        "steps": [
+          "The types are fixed: Num, Add, Mul.",
+          "Eval is one function with one case per type.",
+          "String is a second operation, and no type was touched.",
+          "In the classic form, each type would need Accept, and each operation a Visitor type."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "tree: 2 + (3 * 4)",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "e",
+              "label": "Eval (type switch)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "String (type switch)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "later: Check",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "r",
+              "label": "14",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "(2 + (3 * 4))",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "n",
+              "label": "Num, Add, Mul unchanged",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "e",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "s",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "w",
+              "label": ""
+            },
+            {
+              "from": "e",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "p",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "n",
+              "label": ""
+            }
+          ],
+          "caption": "One tree, many operations, and the node types stay the same."
+        }
+      }
+    },
+    {
+      "id": "pat-visitor-missing-case",
+      "level": "senior",
+      "prompt": "You have five type switches over the same event types. You add a new event type, everything compiles, and three of the switches silently ignore it. How do you make the compiler or a test tell you next time?",
+      "keyPoints": [
+        {
+          "point": "Go doesn't check that a type switch covers every type",
+          "weight": 2,
+          "keywords": [
+            "doesn't check",
+            "does not check",
+            "not exhaustive",
+            "no exhaustive",
+            "exhaustive",
+            "isn't checked"
+          ]
+        },
+        {
+          "point": "Classic visitor: an interface with one method per type, so every implementation stops compiling until it handles the new type",
+          "weight": 4,
+          "keywords": [
+            "visitor",
+            "one method per type",
+            "method per type",
+            "stops compiling",
+            "won't compile",
+            "doesn't compile",
+            "compile error"
+          ]
+        },
+        {
+          "point": "With a type switch: always a default case that returns an error, never a silent one",
+          "weight": 3,
+          "keywords": [
+            "default"
+          ]
+        },
+        {
+          "point": "Keep the set of types closed and run an exhaustiveness linter, such as go-check-sumtype, or a test over all types",
+          "weight": 1,
+          "keywords": [
+            "linter",
+            "sumtype",
+            "sealed",
+            "closed",
+            "test that",
+            "a test over",
+            "unexported method",
+            "table of all"
+          ]
+        }
+      ],
+      "modelAnswer": "A type switch in Go isn't checked for completeness, so a missing case is no error. This is where the classic visitor is worth its extra code. The interface has one method per type, and when I add a method, every implementation stops compiling until it handles the new event:\n```go\ntype Visitor interface {\n\tUserCreated(UserCreated) error\n\tOrderPaid(OrderPaid) error\n\t// A new event adds a method here, and every Visitor must follow.\n}\n\ntype Event interface{ Accept(v Visitor) error }\n\ntype UserCreated struct{ ID int }\ntype OrderPaid struct{ ID, Amount int }\n\nfunc (e UserCreated) Accept(v Visitor) error { return v.UserCreated(e) }\nfunc (e OrderPaid) Accept(v Visitor) error   { return v.OrderPaid(e) }\n\n// Revenue is one of the five operations.\ntype Revenue struct{ Total int }\n\nfunc (r *Revenue) UserCreated(UserCreated) error { return nil } // ignored on purpose\nfunc (r *Revenue) OrderPaid(e OrderPaid) error {\n\tr.Total += e.Amount\n\treturn nil\n}\n\nfunc Replay(events []Event, v Visitor) error {\n\tfor _, e := range events {\n\t\tif err := e.Accept(v); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n```\nIgnoring an event is now a visible decision: an empty method. To keep that, I don't offer a base type with empty methods to embed, because that would hide missing ones again. If I stay with type switches, which is often fine for one or two of them, each gets a default case that returns an error like unknown event type %T. In addition, a linter such as go-check-sumtype can check switches over a closed interface, and a test can send one value of every event type through each switch.",
+      "followUp": "The events come from Kafka, and a newer service may send a type that you don't know yet. Should that be an error?",
+      "explanation": {
+        "steps": [
+          "RefundIssued is new. The type switches have no case for it.",
+          "Nothing fails, and the revenue report is quietly wrong.",
+          "With a Visitor interface, adding RefundIssued adds a method.",
+          "All five visitors stop compiling until somebody decides what to do."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "n",
+              "label": "new: RefundIssued",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "t",
+              "label": "type switch, no case",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "q",
+              "label": "silently ignored",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "v",
+              "label": "Visitor gets a method",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "compile error x 5",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "n",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "t",
+              "to": "q",
+              "label": "no default",
+              "style": "dashed"
+            },
+            {
+              "from": "n",
+              "to": "v",
+              "label": ""
+            },
+            {
+              "from": "v",
+              "to": "c",
+              "label": ""
+            }
+          ],
+          "caption": "A missing method is a compile error, a missing case isn't."
+        }
+      }
+    },
+    {
+      "id": "pat-interpreter",
+      "level": "mid",
+      "prompt": "What is the interpreter pattern? Build a tiny one in Go for conditions like: country is IN and total is over 1000.",
+      "keyPoints": [
+        {
+          "point": "Represent a small language as a tree of objects that can evaluate themselves",
+          "weight": 4,
+          "keywords": [
+            "tree",
+            "evaluate",
+            "eval"
+          ]
+        },
+        {
+          "point": "Simple expressions are the leaves; And, Or and Not combine other expressions",
+          "weight": 3,
+          "keywords": [
+            "leaf",
+            "leaves",
+            "combine",
+            "and, or",
+            "and and or",
+            "nested"
+          ]
+        },
+        {
+          "point": "Rules become data: they can be built, stored and changed without new code",
+          "weight": 2,
+          "keywords": [
+            "as data",
+            "become data",
+            "stored",
+            "without new code",
+            "without a deploy",
+            "config",
+            "at run time",
+            "at runtime"
+          ]
+        },
+        {
+          "point": "In Go you usually reuse a ready one: text/template, regexp, or an expression library like CEL",
+          "weight": 1,
+          "keywords": [
+            "text/template",
+            "regexp",
+            "cel",
+            "expr",
+            "library"
+          ]
+        }
+      ],
+      "modelAnswer": "An interpreter represents a small language as a tree. Each node can evaluate itself, the leaves are simple checks, and the other nodes combine them. In Go a node can be just a function:\n```go\ntype Order struct {\n\tCountry string\n\tTotal   int\n}\n\n// Rule is one node of the tree.\ntype Rule func(o Order) bool\n\nfunc CountryIs(c string) Rule { return func(o Order) bool { return o.Country == c } }\nfunc TotalOver(n int) Rule    { return func(o Order) bool { return o.Total > n } }\n\nfunc All(rules ...Rule) Rule {\n\treturn func(o Order) bool {\n\t\tfor _, r := range rules {\n\t\t\tif !r(o) {\n\t\t\t\treturn false\n\t\t\t}\n\t\t}\n\t\treturn true\n\t}\n}\n\nfunc Not(r Rule) Rule { return func(o Order) bool { return !r(o) } }\n\n// country is IN and total is over 1000\nvar freeShipping = All(CountryIs(\"IN\"), TotalOver(1000))\n```\nWith functions, the rules are written in Go and checked by the compiler, but they can't be printed or saved. If rules must live in a database or come from users, I use structs for the nodes, which can be stored as JSON, or I parse a text. Before I write a parser, I look for a ready interpreter. The standard library has text/template and regexp, which both parse a small language into a tree or program and run it, and for conditions there are libraries such as CEL. My own is fine for a handful of node types, and it becomes expensive when people ask for functions, dates and good error messages.",
+      "followUp": "How would you return why an order didn't match, and not only false?",
+      "explanation": {
+        "steps": [
+          "The rule is a tree: All at the top, two simple checks below.",
+          "All asks its first child: is the country IN? Yes.",
+          "It asks the second: is the total over 1000? 1500 is, so yes.",
+          "Both are true, so All answers true."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "All",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "CountryIs(IN)",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "t",
+              "label": "TotalOver(1000)",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "o",
+              "label": "order: IN, 1500",
+              "kind": "service",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "a",
+              "label": "true"
+            },
+            {
+              "from": "t",
+              "to": "a",
+              "label": "true"
+            },
+            {
+              "from": "o",
+              "to": "c",
+              "label": "check"
+            },
+            {
+              "from": "o",
+              "to": "t",
+              "label": "check"
+            }
+          ],
+          "caption": "Each node evaluates itself and reports to its parent."
+        }
+      }
+    },
+    {
+      "id": "pat-interpreter-rules",
+      "level": "senior",
+      "prompt": "Marketing wants to edit discount rules like country == \"IN\" && total > 1000 without a deploy. Would you write your own interpreter? What can go wrong when you run rules that people typed in?",
+      "keyPoints": [
+        {
+          "point": "Prefer an existing expression language, like CEL, and write your own only if the need is tiny",
+          "weight": 3,
+          "keywords": [
+            "cel",
+            "existing",
+            "expr",
+            "library",
+            "don't write my own",
+            "ready-made",
+            "reuse"
+          ]
+        },
+        {
+          "point": "Allow only a short list of operations and names: no function calls, no access to the system",
+          "weight": 3,
+          "keywords": [
+            "allow only",
+            "only allow",
+            "nodes i allow",
+            "types i allow",
+            "isn't listed",
+            "allowlist",
+            "whitelist",
+            "no function calls",
+            "sandbox",
+            "restrict",
+            "short list"
+          ]
+        },
+        {
+          "point": "Check a rule when it is saved, with clear errors and a test on sample orders",
+          "weight": 2,
+          "keywords": [
+            "when it is saved",
+            "when saving",
+            "on save",
+            "validate",
+            "sample",
+            "preview",
+            "before it is saved"
+          ]
+        },
+        {
+          "point": "Limit the size, and decide what a failing rule means; keep versions so you can roll back",
+          "weight": 2,
+          "keywords": [
+            "limit",
+            "size",
+            "timeout",
+            "roll back",
+            "rollback",
+            "version",
+            "no discount",
+            "audit"
+          ]
+        }
+      ],
+      "modelAnswer": "I'd first use an existing expression language, such as CEL, which was made for this: no loops without limits, no side effects, and types are checked. If the need really is this small, Go's own parser can read the syntax, and I evaluate only the few node types I allow:\n```go\nfunc Match(rule string, vars map[string]any) (bool, error) {\n\tif len(rule) > 500 {\n\t\treturn false, errors.New(\"rule is too long\")\n\t}\n\te, err := parser.ParseExpr(rule)\n\tif err != nil {\n\t\treturn false, fmt.Errorf(\"syntax: %w\", err)\n\t}\n\treturn eval(e, vars)\n}\n\nfunc eval(e ast.Expr, vars map[string]any) (bool, error) {\n\tb, ok := e.(*ast.BinaryExpr)\n\tif !ok {\n\t\treturn false, fmt.Errorf(\"%T is not allowed here\", e) // calls, indexes and so on\n\t}\n\tif b.Op == token.LAND || b.Op == token.LOR {\n\t\tl, err := eval(b.X, vars)\n\t\tif err != nil || l == (b.Op == token.LOR) {\n\t\t\treturn l, err // decided by the left side\n\t\t}\n\t\treturn eval(b.Y, vars)\n\t}\n\tname, ok1 := b.X.(*ast.Ident)\n\tlit, ok2 := b.Y.(*ast.BasicLit)\n\tif !ok1 || !ok2 {\n\t\treturn false, errors.New(\"write a comparison as: name operator value\")\n\t}\n\tswitch v := vars[name.Name].(type) {\n\tcase string:\n\t\twant, err := strconv.Unquote(lit.Value)\n\t\tif err != nil || b.Op != token.EQL {\n\t\t\treturn false, fmt.Errorf(\"%s: use == and a text in quotes\", name.Name)\n\t\t}\n\t\treturn v == want, nil\n\tcase int:\n\t\twant, err := strconv.Atoi(lit.Value)\n\t\tif err != nil {\n\t\t\treturn false, fmt.Errorf(\"%s: use a whole number\", name.Name)\n\t\t}\n\t\tswitch b.Op {\n\t\tcase token.EQL:\n\t\t\treturn v == want, nil\n\t\tcase token.GTR:\n\t\t\treturn v > want, nil\n\t\tcase token.LSS:\n\t\t\treturn v < want, nil\n\t\t}\n\t}\n\treturn false, fmt.Errorf(\"unknown name or operator: %s %s\", name.Name, b.Op)\n}\n```\nEverything that isn't listed is refused, so a rule can't call a function or read anything except the given values. The rest is about people. I check a rule when it is saved, and show what it does to some sample orders. Because && and || stop early, a mistake on the right side can stay hidden in one run, so the check at save time must visit every part. I store versions with who changed what, so a bad rule can be rolled back in seconds. If a rule fails at checkout, the customer gets no discount and we get an alert, and the order still goes through.",
+      "followUp": "How would you write that check at save time, so that it finds mistakes on both sides of &&?",
+      "explanation": {
+        "steps": [
+          "ParseExpr turns the text into a tree, or reports a syntax error.",
+          "The top node is &&, so evaluate the left side first: country == \"IN\".",
+          "If it is true, evaluate the right side: total > 1000.",
+          "A node that isn't on the list, like a function call, is an error."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "t",
+              "label": "rule text",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "parser.ParseExpr",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "a",
+              "label": "&&",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "l",
+              "label": "country == \"IN\"",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "total > 1000",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "delete(): refused",
+              "kind": "service",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "t",
+              "to": "p",
+              "label": ""
+            },
+            {
+              "from": "p",
+              "to": "a",
+              "label": "tree"
+            },
+            {
+              "from": "a",
+              "to": "l",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "c",
+              "label": "not allowed",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Parse, then evaluate only what you allow."
+        }
+      }
+    }
+  ]
+}

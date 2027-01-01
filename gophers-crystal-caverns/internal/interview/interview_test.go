@@ -88,6 +88,21 @@ func TestSQLAndDSATopics(t *testing.T) {
 	}
 }
 
+// The pattern questions are split by family, so each family can be ticked
+// and gets its own average in the report.
+func TestPatternFamilies(t *testing.T) {
+	b := testBank(t)
+	for _, family := range []string{"creational", "structural", "behavioural", "concurrency"} {
+		qs, err := b.Pick([]string{"patterns-" + family}, nil, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(qs) < 8 {
+			t.Errorf("%s has %d questions, want at least 8", family, len(qs))
+		}
+	}
+}
+
 var fence = regexp.MustCompile("(?s)```(\\w*)\n(.*?)```")
 
 // Code blocks must use a known language and be closed, and Go code must parse,
