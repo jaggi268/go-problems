@@ -36,9 +36,10 @@
     .btn.ghost{background:none;border:1px solid var(--line);color:var(--ink);font-weight:600}
     .interviewer{display:flex;gap:14px;align-items:flex-start}
     .avatar{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);color:var(--gold);font-weight:800}
-    .bubble{background:#0f1a1b;border:1px solid var(--line);border-radius:4px 16px 16px 16px;padding:13px 16px;flex:1}
+    .bubble{min-width:0;background:#0f1a1b;border:1px solid var(--line);border-radius:4px 16px 16px 16px;padding:13px 16px;flex:1}
     .bubble small{color:var(--muted);display:block;margin-bottom:4px}
-    .bubble p{margin:0;font-size:1.08rem}
+    .prompt{font-size:1.08rem}
+    .code{margin:10px 0;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:#0b1415;color:var(--mint);font:.86rem/1.5 ui-monospace,Consolas,Menlo,monospace;white-space:pre;overflow-x:auto;tab-size:4}
     .meta{display:flex;justify-content:space-between;color:var(--muted);font-size:.85rem;margin-bottom:12px;gap:10px;flex-wrap:wrap}
     .meter{height:8px;border-radius:99px;background:#0c1516;overflow:hidden;border:1px solid var(--line)}
     .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),var(--gold));transition:width .4s}
@@ -96,7 +97,7 @@
 
   <section id="setup">
     <h1>Mock Go interview</h1>
-    <p class="lead">Mira plays the interviewer and asks Go questions from a bank of <span id="qtotal">100+</span>: Go Tour basics, worker pools and concurrency, the pitfalls a developer with a few years of Go runs into, design patterns and system design. Type your answer the way you'd say it out loud. An evaluator grades each one, and when you're stuck it draws the problem and walks you through it step by step.</p>
+    <p class="lead">Mira plays the interviewer and asks questions from a bank of <span id="qtotal">200+</span>: Go Tour basics, worker pools and concurrency, the pitfalls a developer with a few years of Go runs into, design patterns, system design, SQL with PostgreSQL, and data structures and algorithms. Type your answer the way you'd say it out loud. An evaluator grades each one, and when you're stuck it draws the problem and walks you through it step by step.</p>
     <div class="card">
       <h2>Set up your interview</h2>
       <label class="field" for="player">Your name</label>
@@ -118,10 +119,10 @@
       <div class="meter" aria-hidden="true"><i id="progress" style="width:0%"></i></div>
       <div class="interviewer" style="margin-top:16px">
         <div class="avatar" aria-hidden="true">M</div>
-        <div class="bubble"><small>Mira, your interviewer</small><p id="prompt"></p></div>
+        <div class="bubble"><small>Mira, your interviewer</small><div class="prompt" id="prompt"></div></div>
       </div>
       <label class="field" for="answer">Your answer</label>
-      <textarea id="answer" maxlength="6000" placeholder="Explain your reasoning, name the Go tools you'd use, and mention trade-offs."></textarea>
+      <textarea id="answer" maxlength="6000" placeholder="Explain your reasoning, name the tools you'd use, and mention trade-offs. For SQL and coding questions, describe the approach and its cost; a query or Go code is welcome too."></textarea>
       <div class="row">
         <button class="btn" id="submit">Submit answer</button>
         <button class="btn ghost" id="skip">I don't know, explain it</button>
@@ -149,7 +150,7 @@
         <ol class="steps" id="gsteps"></ol>
         <p class="tip" id="gtip" hidden></p>
       </details>
-      <details><summary>Model answer</summary><p class="model" id="gmodel"></p></details>
+      <details><summary>Model answer</summary><div class="model" id="gmodel"></div></details>
       <p class="followup" id="gfollow"></p>
       <div class="row"><button class="btn" id="next">Next question</button></div>
     </div>
@@ -165,7 +166,7 @@
       <p id="sbestworst" class="by"></p>
       <h2 style="margin-top:18px">Study next</h2>
       <ul id="sstudy"></ul>
-      <h2 style="margin-top:18px">Skill references to review</h2>
+      <h2 style="margin-top:18px">References to review</h2>
       <ul id="srefs"></ul>
       <h2 style="margin-top:18px">Your answers</h2>
       <ol class="history" id="shistory"></ol>
@@ -184,6 +185,20 @@ function setList(el, items, empty) {
   el.replaceChildren();
   const list = items && items.length ? items : [empty];
   for (const t of list) { const li = document.createElement("li"); li.textContent = t; el.append(li); }
+}
+// Text may hold fenced code blocks (```go ... ```); everything is set as
+// plain text, so nothing in a question is ever parsed as HTML.
+function setText(el, text) {
+  el.replaceChildren();
+  String(text).split(/```\w*\n([\s\S]*?)```\n?/).forEach((part, i) => {
+    if (i % 2) {
+      const pre = document.createElement("pre");
+      pre.className = "code"; pre.tabIndex = 0; pre.textContent = part.replace(/\n$/, "");
+      el.append(pre);
+    } else if (part.trim()) {
+      el.append(document.createTextNode(part.replace(/\n$/, "")));
+    }
+  });
 }
 function show(id) { for (const s of ["setup","play","done"]) $("#"+s).hidden = s !== id; }
 async function api(path, opts = {}) {
@@ -241,7 +256,7 @@ function render(v) {
   $("#qcount").textContent = `Question ${v.index + 1} of ${v.total}`;
   $("#qtopic").textContent = `${v.question.topicName} · ${v.question.level}`;
   $("#progress").style.width = `${100 * v.index / v.total}%`;
-  $("#prompt").textContent = v.question.prompt;
+  setText($("#prompt"), v.question.prompt);
   $("#answer").value = "";
   $("#answer").disabled = false;
   $("#submit").disabled = false; $("#skip").disabled = false;
@@ -259,7 +274,7 @@ function renderEvaluation(ev, v) {
   setList($("#gstrengths"), ev.strengths, "Nothing yet. Check the model answer.");
   setList($("#gmissing"), ev.missing, "Nothing major. Nice work.");
   $("#gnote").hidden = !ev.note; $("#gnote").textContent = ev.note || "";
-  $("#gmodel").textContent = ev.modelAnswer;
+  setText($("#gmodel"), ev.modelAnswer);
   renderExplanation(ev);
   $("#gfollow").textContent = ev.followUp ? "Follow-up to think about: " + ev.followUp : "";
   $("#next").textContent = v.done ? "See my results" : "Next question";
@@ -292,7 +307,7 @@ function renderSummary(v) {
   for (const r of v.results) {
     const li = document.createElement("li");
     const b = document.createElement("strong"); b.textContent = `${r.evaluation.score}/10 `;
-    li.append(b, document.createTextNode(r.question.prompt));
+    li.append(b, document.createTextNode(r.question.prompt.split("```")[0].trim()));
     hist.append(li);
   }
 }
