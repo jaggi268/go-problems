@@ -333,22 +333,23 @@
           ]
         },
         {
-          "point": "NOT EXISTS and LEFT JOIN / IS NULL are both planned as an anti join",
+          "point": "PostgreSQL plans NOT EXISTS as an anti join, but LEFT JOIN / IS NULL only when it can prove the tested column is never NULL in a match, so test the join column",
           "weight": 1,
           "keywords": [
             "anti join",
             "anti-join",
-            "same plan"
+            "join column",
+            "not always the same plan"
           ]
         }
       ],
-      "modelAnswer": "My default is NOT EXISTS:\n```sql\nSELECT c.name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o WHERE o.customer_id = c.id\n);\n```\nThe other common form is a LEFT JOIN that keeps only the unmatched rows:\n```sql\nSELECT c.name\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nWHERE o.customer_id IS NULL;\n```\nPostgreSQL plans both as an anti join, so they perform alike. (I test the join column on purpose: in PostgreSQL 16, testing o.id instead gives the same rows, but joins every order first and filters afterwards.) NOT IN is risky: if orders.customer_id has even a single NULL, id NOT IN (1, 2, NULL) can never be true, because id <> NULL is unknown. The query returns nothing, with no error.",
+      "modelAnswer": "My default is NOT EXISTS:\n```sql\nSELECT c.name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o WHERE o.customer_id = c.id\n);\n```\nThe other common form is a LEFT JOIN that keeps only the unmatched rows:\n```sql\nSELECT c.name\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nWHERE o.customer_id IS NULL;\n```\nBoth return the same rows, but PostgreSQL doesn't always run them the same way. NOT EXISTS becomes an anti join, which drops a customer at the first matching order. The LEFT JOIN becomes one only if the planner can prove that the column in IS NULL is never NULL in a real match. The join column, o.customer_id, is always safe for that, so I test it. If I test o.id instead, PostgreSQL 18 and older join every order first and filter afterwards. PostgreSQL 19 also looks at NOT NULL constraints, so there a primary key works too. NOT IN is risky: if orders.customer_id has even a single NULL, id NOT IN (1, 2, NULL) can never be true, because id <> NULL is unknown. The query returns nothing, with no error.",
       "followUp": "How would you find customers with no orders in the last 90 days?",
       "explanation": {
         "steps": [
           "For each customer, ask whether a matching order exists.",
           "NOT EXISTS keeps the customer when the answer is no.",
-          "LEFT JOIN plus IS NULL finds the same rows: no match means NULL in the order columns.",
+          "LEFT JOIN plus IS NULL finds the same rows: no match means NULL in the order columns. Test the join column, so that every PostgreSQL version can plan it as an anti join.",
           "NOT IN compares with every value. One NULL makes the result unknown, so every customer is dropped."
         ],
         "diagram": {
@@ -430,7 +431,7 @@
               "style": "dashed"
             }
           ],
-          "caption": "Two safe anti joins, and the NULL trap in NOT IN."
+          "caption": "Two safe ways to find missing rows, and the NULL trap in NOT IN."
         }
       }
     },

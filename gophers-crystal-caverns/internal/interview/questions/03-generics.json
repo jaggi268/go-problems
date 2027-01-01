@@ -329,7 +329,7 @@
     {
       "id": "gen-generic-type",
       "level": "mid",
-      "prompt": "How do you define a generic type, like a Stack[T], and what can't you do with methods on generic types?",
+      "prompt": "How do you define a generic type, like a Stack[T]? Can one of its methods, say Map, add a type parameter that Stack doesn't have?",
       "keyPoints": [
         {
           "point": "Declare type Stack[T any] struct { items []T } with methods on *Stack[T]",
@@ -341,12 +341,17 @@
           ]
         },
         {
-          "point": "Methods cannot declare their own type parameters",
+          "point": "Before Go 1.27 a method can't declare its own type parameters; since Go 1.27 it can",
           "weight": 3,
           "keywords": [
-            "methods cannot",
-            "no type parameters",
+            "1.27",
+            "generic method",
             "own type parameter",
+            "methods cannot",
+            "methods can't",
+            "method cannot",
+            "method can't",
+            "no type parameters",
             "can't have type parameters"
           ]
         },
@@ -359,23 +364,27 @@
           ]
         },
         {
-          "point": "Use a package-level generic function when you need extra type parameters",
+          "point": "Older code uses a package-level generic function instead, and interface methods still can't have type parameters",
           "weight": 2,
           "keywords": [
-            "function",
             "package-level",
-            "top-level"
+            "package level",
+            "top-level",
+            "top level",
+            "generic function",
+            "separate function",
+            "interface"
           ]
         }
       ],
-      "modelAnswer": "type Stack[T any] struct { items []T } declares a generic type, and methods are written on *Stack[T]: Push(v T) appends, Pop() (T, bool) returns var zero T, false when empty. The main limitation is that methods cannot declare their own type parameters, so you can't write func (s *Stack[T]) Map[U any](). When you need an extra type parameter, write a package-level generic function like Map[T, U any](s *Stack[T], f func(T) U) instead.",
+      "modelAnswer": "type Stack[T any] struct { items []T } declares a generic type, and methods are written on *Stack[T]: Push(v T) appends, Pop() (T, bool) returns var zero T, false when empty. Whether a method can add its own type parameter depends on the Go version. Since Go 1.27 it can, so func (s *Stack[T]) Map[U any](f func(T) U) *Stack[U] compiles, as long as go.mod says go 1.27 or later. Before Go 1.27 it is a compile error, and you write a package-level generic function instead, like Map[T, U any](s *Stack[T], f func(T) U) *Stack[U]. Most existing code still does that. One limit remains: an interface can't declare a generic method, and a generic method can't be used to satisfy an interface.",
       "followUp": "How would you make Stack safe for concurrent use without changing its API?",
       "explanation": {
         "steps": [
           "type Stack[T any] struct{ items []T }.",
           "func (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }.",
           "Pop returns var zero T when empty.",
-          "Extra type parameters go on package-level functions, not methods."
+          "An extra type parameter on a method, like Map[U any], needs Go 1.27 or later. In older versions, use a package-level function."
         ],
         "diagram": {
           "type": "flow",
@@ -563,13 +572,15 @@
           ]
         },
         {
-          "point": "struct{} values take no memory",
+          "point": "struct{} says that only the key matters; since Go 1.24 it no longer makes the map smaller than map[T]bool",
           "weight": 2,
           "keywords": [
             "struct{}",
-            "no memory",
-            "zero bytes",
-            "empty struct"
+            "empty struct",
+            "only the key",
+            "only keys matter",
+            "same memory",
+            "1.24"
           ]
         },
         {
@@ -583,12 +594,12 @@
           ]
         }
       ],
-      "modelAnswer": "type Set[T comparable] map[T]struct{} works because map keys must support ==, which is exactly what the comparable constraint guarantees; any wouldn't compile. Using struct{} as the value type takes zero bytes. Give it methods like Add(v T) { s[v] = struct{}{} }, Has(v T) bool { _, ok := s[v]; return ok }, and Delete. You could add Union and Intersect as functions, and since Go 1.23 an All() iterator.",
+      "modelAnswer": "type Set[T comparable] map[T]struct{} works because map keys must support ==, which is exactly what the comparable constraint guarantees; any wouldn't compile. Using struct{} as the value type says that only the key matters. Many people add that it saves memory. An empty struct is zero bytes, and up to Go 1.23 such a map was a little smaller than map[T]bool. Since Go 1.24 the two take the same memory: the new map keeps each key and value together in one slot, and Go pads a slot that ends in an empty struct. So choose it for clarity, not for size. Give it methods like Add(v T) { s[v] = struct{}{} }, Has(v T) bool { _, ok := s[v]; return ok }, and Delete. You could add Union and Intersect as functions, and since Go 1.23 an All() iterator.",
       "followUp": "Why can't a []int be an element of this Set?",
       "explanation": {
         "steps": [
           "Map keys need ==, so T must be comparable.",
-          "Values are struct{}, which costs no memory.",
+          "Values are struct{}, which means that only the key matters. Since Go 1.24 this takes as much memory as a map[T]bool.",
           "Add writes s[v] = struct{}{}.",
           "Has uses the comma-ok lookup."
         ],
