@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a1c">
+  <title>Go Interview Simulator</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101a1c;--panel:#182729;--panel2:#203537;--ink:#edf5e8;--muted:#a6bbb2;--mint:#a7e6bd;--gold:#ffd47b;--red:#ff9c87;--line:#35504d}
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(ellipse at 50% -18%,#31534a 0,transparent 46%),var(--bg);color:var(--ink);font:16px/1.55 ui-rounded,"Segoe UI",system-ui,sans-serif}
+    button,input,textarea,select{font:inherit;color:inherit}
+    button{cursor:pointer}
+    button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+    a{color:var(--mint)}
+    .wrap{max-width:880px;margin:auto;padding:26px 22px 60px}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+    .brand{font-size:.82rem;letter-spacing:.14em;text-transform:uppercase;color:var(--mint);font-weight:800}
+    .pill{border:1px solid var(--line);background:#122021;border-radius:999px;padding:6px 12px;color:var(--muted);font-size:.88rem}
+    .pill strong{color:var(--gold)}
+    .pill.ok strong{color:var(--mint)}
+    .pill.warn strong{color:var(--red)}
+    h1{font:800 clamp(2.2rem,6vw,3.8rem)/1 Georgia,serif;letter-spacing:-.04em;margin:30px 0 10px}
+    .lead{color:var(--muted);max-width:640px;margin:0 0 22px}
+    .card{border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#1c2f30,#152324);padding:20px 22px;margin:14px 0;box-shadow:0 7px 15px #0002}
+    .card h2{font:700 1.3rem Georgia,serif;margin:0 0 10px}
+    label.field{display:block;margin:10px 0 4px;color:var(--muted);font-size:.9rem}
+    input[type=text],select,textarea{width:100%;background:#0f191a;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+    textarea{min-height:170px;resize:vertical;line-height:1.5}
+    .topics{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:6px}
+    .topic{display:flex;gap:9px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#142122}
+    .topic small{color:var(--muted)}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}
+    .btn{border:0;border-radius:11px;padding:11px 18px;background:var(--mint);color:#10211a;font-weight:800}
+    .btn:disabled{opacity:.55;cursor:progress}
+    .btn.ghost{background:none;border:1px solid var(--line);color:var(--ink);font-weight:600}
+    .interviewer{display:flex;gap:14px;align-items:flex-start}
+    .avatar{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);color:var(--gold);font-weight:800}
+    .bubble{background:#0f1a1b;border:1px solid var(--line);border-radius:4px 16px 16px 16px;padding:13px 16px;flex:1}
+    .bubble small{color:var(--muted);display:block;margin-bottom:4px}
+    .bubble p{margin:0;font-size:1.08rem}
+    .meta{display:flex;justify-content:space-between;color:var(--muted);font-size:.85rem;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+    .meter{height:8px;border-radius:99px;background:#0c1516;overflow:hidden;border:1px solid var(--line)}
+    .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),var(--gold));transition:width .4s}
+    .grade{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+    .score{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;font:800 1.6rem Georgia,serif;border:4px solid var(--mint)}
+    .score.mid{border-color:var(--gold)}
+    .score.low{border-color:var(--red)}
+    .score small{display:block;font:600 .72rem system-ui;color:var(--muted);text-align:center;margin-top:-6px}
+    .verdict{font:700 1.15rem Georgia,serif;margin:0 0 4px}
+    .by{color:var(--muted);font-size:.82rem}
+    .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+    .cols h3{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;margin:0 0 6px}
+    .good h3{color:var(--mint)} .gap h3{color:var(--red)}
+    .cols ul{margin:0;padding-left:18px;color:var(--ink)}
+    .cols li{margin:3px 0}
+    details{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+    summary{cursor:pointer;color:var(--gold);font-weight:700}
+    .model{color:var(--ink);white-space:pre-wrap}
+    .note{color:var(--gold);font-size:.88rem;margin-top:10px}
+    .followup{color:var(--muted);font-style:italic;margin-top:10px}
+    .big{font:800 3rem Georgia,serif;margin:0}
+    .level{color:var(--gold);font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+    .tscore{display:grid;grid-template-columns:200px 1fr 50px;gap:10px;align-items:center;margin:7px 0;font-size:.92rem}
+    .history li{margin:6px 0;color:var(--muted)}
+    .history strong{color:var(--ink)}
+    .error{color:var(--red);margin-top:10px}
+    .footer{color:var(--muted);font-size:.85rem;margin-top:26px}
+    [hidden]{display:none!important}
+    @media (max-width:640px){.cols{grid-template-columns:1fr}.tscore{grid-template-columns:1fr 1fr 40px}.grade{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div class="brand">Go Interview Simulator</div>
+    <div class="row" style="margin:0">
+      <span class="pill" id="grader">Grader <strong>checking...</strong></span>
+      <span class="pill" id="scorepill" hidden>Score <strong id="scoreval">0/0</strong></span>
+      <a class="pill" href="/">Back to Archive Rescue</a>
+    </div>
+  </header>
+
+  <section id="setup">
+    <h1>Mock Go interview</h1>
+    <p class="lead">Mira plays the interviewer and asks senior-level Go questions drawn from this repo's <code>golang-pro</code> skill. Type your answer the way you'd say it out loud. An evaluator grades each one with a score, what you got right, what you missed and a model answer.</p>
+    <div class="card">
+      <h2>Set up your interview</h2>
+      <label class="field" for="player">Your name</label>
+      <input type="text" id="player" maxlength="40" placeholder="Candidate" autocomplete="off">
+      <label class="field">Topics (none ticked means all)</label>
+      <div class="topics" id="topics"></div>
+      <label class="field" for="count">Number of questions</label>
+      <select id="count"><option value="3">3 (quick round)</option><option value="5" selected>5 (standard)</option><option value="8">8 (long)</option><option value="12">12 (full loop)</option></select>
+      <div class="row"><button class="btn" id="start">Start interview</button><span class="by" id="graderdetail"></span></div>
+      <p class="error" id="setuperror" role="alert"></p>
+    </div>
+  </section>
+
+  <section id="play" hidden aria-live="polite">
+    <div class="card">
+      <div class="meta"><span id="qcount">Question 1 of 5</span><span id="qtopic"></span></div>
+      <div class="meter" aria-hidden="true"><i id="progress" style="width:0%"></i></div>
+      <div class="interviewer" style="margin-top:16px">
+        <div class="avatar" aria-hidden="true">M</div>
+        <div class="bubble"><small>Mira, your interviewer</small><p id="prompt"></p></div>
+      </div>
+      <label class="field" for="answer">Your answer</label>
+      <textarea id="answer" maxlength="6000" placeholder="Explain your reasoning, name the Go tools you'd use, and mention trade-offs."></textarea>
+      <div class="row">
+        <button class="btn" id="submit">Submit answer</button>
+        <button class="btn ghost" id="skip">Skip question</button>
+        <span class="by" id="grading" hidden>The evaluator is grading your answer...</span>
+      </div>
+      <p class="error" id="playerror" role="alert"></p>
+    </div>
+
+    <div class="card" id="result" hidden>
+      <div class="grade">
+        <div class="score" id="gscore">0<small>/10</small></div>
+        <div><p class="verdict" id="gverdict"></p><div class="by" id="gby"></div></div>
+      </div>
+      <div class="cols">
+        <div class="good"><h3>What was good</h3><ul id="gstrengths"></ul></div>
+        <div class="gap"><h3>What was missing</h3><ul id="gmissing"></ul></div>
+      </div>
+      <p class="note" id="gnote" hidden></p>
+      <details><summary>Model answer</summary><p class="model" id="gmodel"></p></details>
+      <p class="followup" id="gfollow"></p>
+      <div class="row"><button class="btn" id="next">Next question</button></div>
+    </div>
+  </section>
+
+  <section id="done" hidden>
+    <div class="card">
+      <div class="level" id="slevel"></div>
+      <p class="big" id="spercent"></p>
+      <p class="by" id="sscore"></p>
+      <h2 style="margin-top:18px">By topic</h2>
+      <div id="stopics"></div>
+      <p id="sbestworst" class="by"></p>
+      <h2 style="margin-top:18px">Study next</h2>
+      <ul id="sstudy"></ul>
+      <h2 style="margin-top:18px">Skill references to review</h2>
+      <ul id="srefs"></ul>
+      <h2 style="margin-top:18px">Your answers</h2>
+      <ol class="history" id="shistory"></ol>
+      <div class="row"><button class="btn" id="again">New interview</button></div>
+    </div>
+  </section>
+
+  <p class="footer">Answers are graded on this machine: by a local open-source model through Ollama when it's running, otherwise by the built-in rubric. Nothing is sent to the internet.</p>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const KEY = "go-interview-session";
+let session = null;
+
+function setList(el, items, empty) {
+  el.replaceChildren();
+  const list = items && items.length ? items : [empty];
+  for (const t of list) { const li = document.createElement("li"); li.textContent = t; el.append(li); }
+}
+function show(id) { for (const s of ["setup","play","done"]) $("#"+s).hidden = s !== id; }
+async function api(path, opts = {}) {
+  const res = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("Request failed: " + res.status));
+  return data;
+}
+function updateScore(v) {
+  $("#scorepill").hidden = v.maxSoFar === 0;
+  $("#scoreval").textContent = `${v.score}/${v.maxSoFar}`;
+}
+
+async function loadConfig() {
+  try {
+    const cfg = await api("/api/interview/config");
+    const g = $("#grader");
+    g.querySelector("strong").textContent = cfg.evaluator.available ? cfg.evaluator.name : "rubric (fallback)";
+    g.className = "pill " + (cfg.evaluator.available ? "ok" : "warn");
+    $("#graderdetail").textContent = cfg.evaluator.detail;
+    const box = $("#topics");
+    box.replaceChildren();
+    for (const t of cfg.topics) {
+      const label = document.createElement("label");
+      label.className = "topic";
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = t.id;
+      const span = document.createElement("span");
+      span.textContent = t.name + " ";
+      const small = document.createElement("small");
+      small.textContent = `(${t.count})`;
+      span.append(small);
+      label.append(cb, span);
+      box.append(label);
+    }
+  } catch (e) {
+    $("#setuperror").textContent = e.message;
+  }
+}
+
+function render(v) {
+  session = v;
+  updateScore(v);
+  if (v.done) { renderSummary(v); return; }
+  show("play");
+  $("#result").hidden = true;
+  $("#qcount").textContent = `Question ${v.index + 1} of ${v.total}`;
+  $("#qtopic").textContent = `${v.question.topicName} · ${v.question.level}`;
+  $("#progress").style.width = `${100 * v.index / v.total}%`;
+  $("#prompt").textContent = v.question.prompt;
+  $("#answer").value = "";
+  $("#answer").disabled = false;
+  $("#submit").disabled = false; $("#skip").disabled = false;
+  $("#submit").hidden = false; $("#skip").hidden = false;
+  $("#playerror").textContent = "";
+  $("#answer").focus();
+}
+
+function renderEvaluation(ev, v) {
+  const sc = $("#gscore");
+  sc.firstChild.textContent = ev.score;
+  sc.className = "score" + (ev.score >= 7 ? "" : ev.score >= 4 ? " mid" : " low");
+  $("#gverdict").textContent = ev.verdict;
+  $("#gby").textContent = "Graded by " + ev.gradedBy;
+  setList($("#gstrengths"), ev.strengths, "Nothing yet. Check the model answer.");
+  setList($("#gmissing"), ev.missing, "Nothing major. Nice work.");
+  $("#gnote").hidden = !ev.note; $("#gnote").textContent = ev.note || "";
+  $("#gmodel").textContent = ev.modelAnswer;
+  $("#gfollow").textContent = ev.followUp ? "Follow-up to think about: " + ev.followUp : "";
+  $("#next").textContent = v.done ? "See my results" : "Next question";
+  $("#result").hidden = false;
+  $("#submit").hidden = true; $("#skip").hidden = true;
+  $("#progress").style.width = `${100 * v.index / v.total}%`;
+  $("#result").scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+function renderSummary(v) {
+  show("done");
+  localStorage.removeItem(KEY);
+  const s = v.summary;
+  $("#slevel").textContent = s.level;
+  $("#spercent").textContent = s.percent + "%";
+  $("#sscore").textContent = `${v.player}, you scored ${s.score} out of ${s.maxScore}.`;
+  const box = $("#stopics"); box.replaceChildren();
+  for (const t of s.topics || []) {
+    const row = document.createElement("div"); row.className = "tscore";
+    const name = document.createElement("span"); name.textContent = `${t.name} (${t.count})`;
+    const meter = document.createElement("div"); meter.className = "meter";
+    const bar = document.createElement("i"); bar.style.width = (t.average * 10) + "%"; meter.append(bar);
+    const val = document.createElement("strong"); val.textContent = t.average;
+    row.append(name, meter, val); box.append(row);
+  }
+  $("#sbestworst").textContent = s.strongest ? `Strongest: ${s.strongest}. Weakest: ${s.weakest}.` : "";
+  setList($("#sstudy"), s.studyNext, "No gaps found. Try a longer round or harder topics.");
+  setList($("#srefs"), s.recommends, "Nothing to review.");
+  const hist = $("#shistory"); hist.replaceChildren();
+  for (const r of v.results) {
+    const li = document.createElement("li");
+    const b = document.createElement("strong"); b.textContent = `${r.evaluation.score}/10 `;
+    li.append(b, document.createTextNode(r.question.prompt));
+    hist.append(li);
+  }
+}
+
+async function submit(skip) {
+  const answer = skip ? "" : $("#answer").value.trim();
+  if (!skip && answer.length < 3) { $("#playerror").textContent = "Type an answer first, or skip the question."; return; }
+  $("#submit").disabled = true; $("#skip").disabled = true; $("#answer").disabled = true;
+  $("#grading").hidden = false; $("#playerror").textContent = "";
+  try {
+    const data = await api(`/api/interview/sessions/${session.id}/answers`, {method: "POST", body: JSON.stringify({answer})});
+    session = data.session;
+    updateScore(session);
+    renderEvaluation(data.evaluation, session);
+  } catch (e) {
+    $("#playerror").textContent = e.message;
+    $("#submit").disabled = false; $("#skip").disabled = false; $("#answer").disabled = false;
+  } finally {
+    $("#grading").hidden = true;
+  }
+}
+
+$("#start").addEventListener("click", async () => {
+  $("#start").disabled = true; $("#setuperror").textContent = "";
+  try {
+    const topics = [...document.querySelectorAll("#topics input:checked")].map(c => c.value);
+    const v = await api("/api/interview/sessions", {method: "POST", body: JSON.stringify({
+      player: $("#player").value, topics, count: Number($("#count").value)})});
+    localStorage.setItem(KEY, v.id);
+    render(v);
+  } catch (e) {
+    $("#setuperror").textContent = e.message;
+  } finally {
+    $("#start").disabled = false;
+  }
+});
+$("#submit").addEventListener("click", () => submit(false));
+$("#skip").addEventListener("click", () => submit(true));
+$("#answer").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(false); });
+$("#next").addEventListener("click", () => render(session));
+$("#again").addEventListener("click", () => { session = null; $("#scorepill").hidden = true; show("setup"); });
+
+(async () => {
+  await loadConfig();
+  const saved = localStorage.getItem(KEY);
+  if (saved) {
+    try { render(await api(`/api/interview/sessions/${saved}`)); } catch { localStorage.removeItem(KEY); }
+  }
+})();
+</script>
+</body>
+</html>
