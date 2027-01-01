@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -62,6 +65,51 @@ func TestBankIsWellFormed(t *testing.T) {
 				t.Errorf("model answer scores %d/10; missing %v", ev.Score, ev.Missing)
 			}
 		})
+	}
+}
+
+func TestSQLAndDSATopics(t *testing.T) {
+	b := testBank(t)
+	for topic, want := range map[string]int{"sql": 30, "dsa": 40} {
+		t.Run(topic, func(t *testing.T) {
+			qs, err := b.Pick([]string{topic}, nil, 0, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(qs) < want {
+				t.Errorf("%d questions, want at least %d", len(qs), want)
+			}
+			for _, level := range validLevels {
+				if _, err := b.Pick([]string{topic}, []string{level}, 1, nil); err != nil {
+					t.Errorf("level %s: %v", level, err)
+				}
+			}
+		})
+	}
+}
+
+var fence = regexp.MustCompile("(?s)```(\\w*)\n(.*?)```")
+
+// Code blocks must use a known language and be closed, and Go code must parse,
+// so a typo in a JSON string doesn't reach the player.
+func TestCodeBlocks(t *testing.T) {
+	for _, q := range testBank(t).Questions {
+		for _, text := range []string{q.Prompt, q.ModelAnswer} {
+			if rest := fence.ReplaceAllString(text, ""); strings.Contains(rest, "```") {
+				t.Errorf("%s: code block is not closed", q.ID)
+			}
+			for _, m := range fence.FindAllStringSubmatch(text, -1) {
+				switch lang, code := m[1], m[2]; lang {
+				case "sql", "text":
+				case "go":
+					if _, err := parser.ParseFile(token.NewFileSet(), q.ID+".go", "package p\n"+code, 0); err != nil {
+						t.Errorf("%s: %v", q.ID, err)
+					}
+				default:
+					t.Errorf("%s: unknown code block language %q", q.ID, lang)
+				}
+			}
+		}
 	}
 }
 

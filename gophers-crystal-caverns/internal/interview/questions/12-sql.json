@@ -1,0 +1,4908 @@
+{
+  "topic": {
+    "id": "sql",
+    "name": "SQL and PostgreSQL",
+    "reference": "PostgreSQL docs: Queries, Window Functions, Indexes, Performance Tips, Concurrency Control"
+  },
+  "questions": [
+    {
+      "id": "sql-join-types",
+      "level": "junior",
+      "prompt": "Explain INNER, LEFT, RIGHT and FULL OUTER JOIN. Given departments(id, name) and employees(id, name, dept_id), which join lists every department, even the ones with no employees?",
+      "keyPoints": [
+        {
+          "point": "INNER JOIN keeps only rows that match on both sides",
+          "weight": 3,
+          "keywords": [
+            "only matching",
+            "only rows that match",
+            "only the rows that match",
+            "match on both",
+            "matching rows",
+            "both tables",
+            "both sides"
+          ]
+        },
+        {
+          "point": "LEFT JOIN keeps every left row and fills the right columns with NULL when nothing matches",
+          "weight": 3,
+          "keywords": [
+            "null",
+            "every left",
+            "all left",
+            "all rows from the left",
+            "every row from the left"
+          ]
+        },
+        {
+          "point": "RIGHT JOIN is the mirror image; FULL OUTER JOIN keeps unmatched rows from both sides",
+          "weight": 2,
+          "keywords": [
+            "mirror",
+            "opposite",
+            "unmatched rows from both",
+            "full outer join keeps",
+            "full join keeps",
+            "all rows from both"
+          ]
+        },
+        {
+          "point": "departments LEFT JOIN employees answers the question",
+          "weight": 2,
+          "keywords": [
+            "departments d left join",
+            "departments left join",
+            "left join employees",
+            "left join from departments"
+          ]
+        }
+      ],
+      "modelAnswer": "INNER JOIN returns only rows that match on both sides. LEFT JOIN keeps every row from the left table and fills the right side's columns with NULL where nothing matches. RIGHT JOIN is the mirror image, and FULL OUTER JOIN keeps unmatched rows from both. To list every department I put departments on the left:\n```sql\nSELECT d.name, e.name AS employee\nFROM departments d\nLEFT JOIN employees e ON e.dept_id = d.id\nORDER BY d.name, e.name;\n```\nHR has no employees, so it still appears once, with a NULL employee. With an INNER JOIN it would disappear.",
+      "followUp": "How would you show the number of employees per department, with 0 for the empty ones?",
+      "explanation": {
+        "steps": [
+          "Take each department and look for employees with the same dept_id.",
+          "Engineering and Sales find matches, so both join types return them.",
+          "HR finds none. INNER JOIN drops it; LEFT JOIN keeps it and puts NULL in the employee columns.",
+          "RIGHT JOIN does the same for the right table, and FULL OUTER JOIN does it for both."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "d1",
+              "label": "Engineering",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "d2",
+              "label": "Sales",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "d3",
+              "label": "HR",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "e1",
+              "label": "Asha, Ravi",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "e2",
+              "label": "Sara",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "e3",
+              "label": "NULL",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "i",
+              "label": "INNER JOIN result",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "l",
+              "label": "LEFT JOIN result",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "d1",
+              "to": "e1",
+              "label": "match"
+            },
+            {
+              "from": "d2",
+              "to": "e2",
+              "label": "match"
+            },
+            {
+              "from": "d3",
+              "to": "e3",
+              "label": "no match",
+              "style": "dashed"
+            },
+            {
+              "from": "e1",
+              "to": "i",
+              "label": ""
+            },
+            {
+              "from": "e2",
+              "to": "i",
+              "label": ""
+            },
+            {
+              "from": "e2",
+              "to": "l",
+              "label": ""
+            },
+            {
+              "from": "e3",
+              "to": "l",
+              "label": "kept"
+            }
+          ],
+          "caption": "HR has no employees: only a LEFT JOIN from departments keeps it. (LEFT JOIN also returns the matching rows.)"
+        }
+      }
+    },
+    {
+      "id": "sql-left-join-filter",
+      "level": "mid",
+      "prompt": "You want every customer with their paid orders, including customers who have none. You write: customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.status = 'paid'. Customers without orders are missing. Why, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "WHERE runs after the join, when unmatched rows already have NULL in the order columns",
+          "weight": 3,
+          "keywords": [
+            "after the join",
+            "null",
+            "where runs"
+          ]
+        },
+        {
+          "point": "NULL = 'paid' is not true, so those rows are filtered out and the query behaves like an INNER JOIN",
+          "weight": 3,
+          "keywords": [
+            "inner join",
+            "not true",
+            "unknown",
+            "filtered out",
+            "removes them"
+          ]
+        },
+        {
+          "point": "Move the condition into the ON clause: ON o.customer_id = c.id AND o.status = 'paid'",
+          "weight": 4,
+          "keywords": [
+            "on clause",
+            "in the on",
+            "into the on",
+            "to the on",
+            "and o.status"
+          ]
+        }
+      ],
+      "modelAnswer": "WHERE runs after the join. For a customer with no orders the LEFT JOIN produced a row whose order columns are NULL, and NULL = 'paid' is not true, so WHERE removes it. The query has quietly become an INNER JOIN. The fix is to put the condition in the ON clause, so it decides which orders match instead of which customers survive:\n```sql\nSELECT c.name, o.id AS paid_order\nFROM customers c\nLEFT JOIN orders o\n  ON o.customer_id = c.id\n AND o.status = 'paid'\nORDER BY c.name, o.id;\n```\nRule of thumb: in a LEFT JOIN, filters on the right table go in ON, and filters on the left table go in WHERE.",
+      "followUp": "When is it correct to test a right-table column in WHERE after a LEFT JOIN?",
+      "explanation": {
+        "steps": [
+          "The LEFT JOIN gives Dev, who has no orders, a row with NULL order columns.",
+          "WHERE o.status = 'paid' then checks NULL = 'paid', which is unknown, not true.",
+          "So Dev's row is dropped and the LEFT JOIN acts like an INNER JOIN.",
+          "With the condition in ON, it only limits which orders can match. Dev still gets a row."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "Dev, no orders",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "j",
+              "label": "LEFT JOIN row: Dev, NULL",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "w",
+              "label": "WHERE status = 'paid'",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "x",
+              "label": "row removed",
+              "kind": "data",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "c2",
+              "label": "Dev, no orders",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "on",
+              "label": "ON ... AND status = 'paid'",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "k",
+              "label": "Dev, NULL is kept",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "j",
+              "label": ""
+            },
+            {
+              "from": "j",
+              "to": "w",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "x",
+              "label": "dropped",
+              "style": "dashed"
+            },
+            {
+              "from": "c2",
+              "to": "on",
+              "label": ""
+            },
+            {
+              "from": "on",
+              "to": "k",
+              "label": "kept"
+            }
+          ],
+          "caption": "Top: the filter in WHERE drops the customer. Bottom: the same filter in ON keeps them."
+        }
+      }
+    },
+    {
+      "id": "sql-anti-join",
+      "level": "mid",
+      "prompt": "Find customers who have never placed an order. Show at least two ways, and explain why NOT IN with a subquery can surprise you.",
+      "keyPoints": [
+        {
+          "point": "NOT EXISTS with a correlated subquery",
+          "weight": 3,
+          "keywords": [
+            "not exists"
+          ]
+        },
+        {
+          "point": "LEFT JOIN orders and keep the rows where the order side IS NULL",
+          "weight": 3,
+          "keywords": [
+            "is null"
+          ]
+        },
+        {
+          "point": "NOT IN returns no rows at all if the subquery contains a NULL",
+          "weight": 3,
+          "keywords": [
+            "contains a null",
+            "a null",
+            "single null",
+            "one null",
+            "any null",
+            "null in the subquery",
+            "subquery returns null",
+            "nulls"
+          ]
+        },
+        {
+          "point": "NOT EXISTS and LEFT JOIN / IS NULL are both planned as an anti join",
+          "weight": 1,
+          "keywords": [
+            "anti join",
+            "anti-join",
+            "same plan"
+          ]
+        }
+      ],
+      "modelAnswer": "My default is NOT EXISTS:\n```sql\nSELECT c.name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o WHERE o.customer_id = c.id\n);\n```\nThe other common form is a LEFT JOIN that keeps only the unmatched rows:\n```sql\nSELECT c.name\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id\nWHERE o.customer_id IS NULL;\n```\nPostgreSQL plans both as an anti join, so they perform alike. (I test the join column on purpose: in PostgreSQL 16, testing o.id instead gives the same rows, but joins every order first and filters afterwards.) NOT IN is risky: if orders.customer_id has even a single NULL, id NOT IN (1, 2, NULL) can never be true, because id <> NULL is unknown. The query returns nothing, with no error.",
+      "followUp": "How would you find customers with no orders in the last 90 days?",
+      "explanation": {
+        "steps": [
+          "For each customer, ask whether a matching order exists.",
+          "NOT EXISTS keeps the customer when the answer is no.",
+          "LEFT JOIN plus IS NULL finds the same rows: no match means NULL in the order columns.",
+          "NOT IN compares with every value. One NULL makes the result unknown, so every customer is dropped."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "customer 4",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "ne",
+              "label": "NOT EXISTS (orders)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "lj",
+              "label": "LEFT JOIN ... IS NULL",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "ni",
+              "label": "NOT IN (1, 2, NULL)",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "ok",
+              "label": "customer 4 returned",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "bad",
+              "label": "unknown: no rows at all",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "ne",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "lj",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "ni",
+              "label": ""
+            },
+            {
+              "from": "ne",
+              "to": "ok",
+              "label": ""
+            },
+            {
+              "from": "lj",
+              "to": "ok",
+              "label": ""
+            },
+            {
+              "from": "ni",
+              "to": "bad",
+              "label": "NULL trap",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Two safe anti joins, and the NULL trap in NOT IN."
+        }
+      }
+    },
+    {
+      "id": "sql-self-join",
+      "level": "junior",
+      "prompt": "Table employees(id, name, salary, manager_id) stores each person's manager as another employee. Write a query for employees who earn more than their manager.",
+      "keyPoints": [
+        {
+          "point": "Join the table to itself (self join)",
+          "weight": 3,
+          "keywords": [
+            "self join",
+            "self-join",
+            "to itself",
+            "itself",
+            "employees m"
+          ]
+        },
+        {
+          "point": "Use two aliases, one for the employee and one for the manager",
+          "weight": 2,
+          "keywords": [
+            "alias",
+            "employees e",
+            "e.manager_id"
+          ]
+        },
+        {
+          "point": "Join condition: e.manager_id = m.id",
+          "weight": 3,
+          "keywords": [
+            "e.manager_id = m.id",
+            "m.id = e.manager_id",
+            "manager_id equals",
+            "manager_id = ",
+            "manager_id matches"
+          ]
+        },
+        {
+          "point": "Filter: e.salary > m.salary",
+          "weight": 2,
+          "keywords": [
+            "e.salary > m.salary",
+            "m.salary < e.salary",
+            "salary >",
+            "salary is greater",
+            "higher salary"
+          ]
+        }
+      ],
+      "modelAnswer": "This is a self join: I use the same table twice with two aliases, e for the employee and m for the manager.\n```sql\nSELECT e.name AS employee, e.salary, m.name AS manager, m.salary AS manager_salary\nFROM employees e\nJOIN employees m ON e.manager_id = m.id\nWHERE e.salary > m.salary;\n```\nThe top boss has a NULL manager_id, so the INNER JOIN leaves them out, which is what we want here. If I had to list everyone with their manager's name, I'd use a LEFT JOIN instead.",
+      "followUp": "How would you list the whole chain of managers above one employee?",
+      "explanation": {
+        "steps": [
+          "Read the table twice: once as employees (e), once as managers (m).",
+          "Connect them with e.manager_id = m.id, so each row holds a person and their manager.",
+          "Keep the rows where e.salary > m.salary.",
+          "John earns 180 and his manager Ravi earns 150, so John is returned."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "e",
+              "label": "e: John, 180, manager_id 2",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "m",
+              "label": "m: Ravi, id 2, 150",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "j",
+              "label": "join e.manager_id = m.id",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "w",
+              "label": "e.salary > m.salary",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "r",
+              "label": "John earns more than Ravi",
+              "kind": "store",
+              "col": 3,
+              "row": 0
+            }
+          ],
+          "edges": [
+            {
+              "from": "e",
+              "to": "j",
+              "label": ""
+            },
+            {
+              "from": "m",
+              "to": "j",
+              "label": ""
+            },
+            {
+              "from": "j",
+              "to": "w",
+              "label": "one row"
+            },
+            {
+              "from": "w",
+              "to": "r",
+              "label": "180 > 150"
+            }
+          ],
+          "caption": "One table, two roles: employee and manager."
+        }
+      }
+    },
+    {
+      "id": "sql-join-fanout",
+      "level": "mid",
+      "prompt": "An order has many order_items and many payments. You join orders to both tables and SUM each amount, and the totals come out too high. What happened, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "Joining two one-to-many tables multiplies rows: every item pairs with every payment",
+          "weight": 4,
+          "keywords": [
+            "multipl",
+            "every item",
+            "each item",
+            "cartesian",
+            "cross product",
+            "fan-out",
+            "fan out",
+            "fanout",
+            "duplicat"
+          ]
+        },
+        {
+          "point": "Aggregate each child table on its own before joining",
+          "weight": 4,
+          "keywords": [
+            "before joining",
+            "before the join",
+            "pre-aggregate",
+            "aggregate each",
+            "aggregate first",
+            "separately",
+            "in a cte",
+            "in a subquery"
+          ]
+        },
+        {
+          "point": "SUM(DISTINCT ...) is not a real fix, because equal amounts would be merged",
+          "weight": 2,
+          "keywords": [
+            "distinct"
+          ]
+        }
+      ],
+      "modelAnswer": "The two joins multiply each other. If order 1 has 2 items and 2 payments, joining both gives 2 x 2 = 4 rows, so every item and every payment is counted twice. I aggregate each child table on its own, down to one row per order, before joining:\n```sql\nWITH items AS (\n  SELECT order_id, SUM(qty * price) AS item_total\n  FROM order_items GROUP BY order_id\n), paid AS (\n  SELECT order_id, SUM(amount) AS paid_total\n  FROM payments GROUP BY order_id\n)\nSELECT o.id, COALESCE(i.item_total, 0) AS item_total, COALESCE(p.paid_total, 0) AS paid_total\nFROM orders o\nLEFT JOIN items i ON i.order_id = o.id\nLEFT JOIN paid  p ON p.order_id = o.id\nORDER BY o.id;\n```\nSUM(DISTINCT amount) looks like a shortcut but it is wrong: two genuine payments of 50 would count once.",
+      "followUp": "How would you spot this fan-out quickly in a large report query?",
+      "explanation": {
+        "steps": [
+          "Order 1 has items A and B, and payments P1 and P2.",
+          "Joining both tables makes 4 rows: A-P1, A-P2, B-P1, B-P2.",
+          "SUM over those rows counts each item and each payment twice.",
+          "Group each child table to one row per order first. Then the join is one to one and the sums are right."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "o",
+              "label": "order 1",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "2 items",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "2 payments",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "x",
+              "label": "join both: 2 x 2 = 4 rows",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "bad",
+              "label": "sums doubled",
+              "kind": "data",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "g",
+              "label": "GROUP BY order_id first",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "ok",
+              "label": "1 row per order, correct sums",
+              "kind": "store",
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "o",
+              "to": "i",
+              "label": ""
+            },
+            {
+              "from": "o",
+              "to": "p",
+              "label": ""
+            },
+            {
+              "from": "i",
+              "to": "x",
+              "label": ""
+            },
+            {
+              "from": "p",
+              "to": "x",
+              "label": "",
+              "style": "dashed"
+            },
+            {
+              "from": "x",
+              "to": "bad",
+              "label": "",
+              "style": "dashed"
+            },
+            {
+              "from": "p",
+              "to": "g",
+              "label": ""
+            },
+            {
+              "from": "i",
+              "to": "g",
+              "label": ""
+            },
+            {
+              "from": "g",
+              "to": "ok",
+              "label": ""
+            }
+          ],
+          "caption": "Two one-to-many joins multiply. Aggregate each side first."
+        }
+      }
+    },
+    {
+      "id": "sql-where-vs-having",
+      "level": "junior",
+      "prompt": "What is the difference between WHERE and HAVING? Write a query for departments with more than one employee earning at least 100.",
+      "keyPoints": [
+        {
+          "point": "WHERE filters rows before grouping",
+          "weight": 3,
+          "keywords": [
+            "before grouping",
+            "before group",
+            "before the group",
+            "before aggregat",
+            "individual rows",
+            "each row",
+            "filters rows"
+          ]
+        },
+        {
+          "point": "HAVING filters groups after aggregation",
+          "weight": 3,
+          "keywords": [
+            "after grouping",
+            "after group",
+            "after the group",
+            "after aggregat",
+            "filters groups",
+            "filter groups",
+            "filters the groups"
+          ]
+        },
+        {
+          "point": "Aggregates like COUNT(*) can go in HAVING but not in WHERE",
+          "weight": 2,
+          "keywords": [
+            "having count",
+            "can't use count",
+            "cannot use",
+            "can't use aggregate",
+            "not allowed in where",
+            "count(*) >"
+          ]
+        },
+        {
+          "point": "WHERE salary >= 100, GROUP BY department, HAVING COUNT(*) > 1",
+          "weight": 2,
+          "keywords": [
+            "where salary",
+            "where e.salary",
+            "salary >= 100"
+          ]
+        }
+      ],
+      "modelAnswer": "WHERE filters individual rows before grouping. HAVING filters groups after aggregation, so it can use COUNT, SUM and so on, which are not allowed in WHERE.\n```sql\nSELECT dept_id, COUNT(*) AS well_paid\nFROM employees\nWHERE salary >= 100\nGROUP BY dept_id\nHAVING COUNT(*) > 1;\n```\nThe logical order is FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT. Anything that doesn't need an aggregate belongs in WHERE, because it removes rows early and can use an index.",
+      "followUp": "Why can you use a SELECT alias in ORDER BY but not in WHERE?",
+      "explanation": {
+        "steps": [
+          "WHERE drops the employees who earn less than 100.",
+          "GROUP BY puts the remaining rows into one group per department.",
+          "COUNT(*) is calculated for each group.",
+          "HAVING drops the groups whose count is not above 1."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "f",
+              "label": "FROM employees",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "w",
+              "label": "WHERE salary >= 100",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "g",
+              "label": "GROUP BY dept_id",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "h",
+              "label": "HAVING COUNT(*) > 1",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "SELECT dept_id, COUNT(*)",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "f",
+              "to": "w",
+              "label": "rows"
+            },
+            {
+              "from": "w",
+              "to": "g",
+              "label": "fewer rows"
+            },
+            {
+              "from": "g",
+              "to": "h",
+              "label": "groups"
+            },
+            {
+              "from": "h",
+              "to": "s",
+              "label": "fewer groups"
+            }
+          ],
+          "caption": "WHERE works on rows, HAVING works on groups."
+        }
+      }
+    },
+    {
+      "id": "sql-null-counts",
+      "level": "junior",
+      "prompt": "What is the difference between COUNT(*), COUNT(column) and COUNT(DISTINCT column)? How do NULLs affect SUM, AVG and comparisons?",
+      "keyPoints": [
+        {
+          "point": "COUNT(*) counts all rows; COUNT(col) skips rows where col is NULL",
+          "weight": 3,
+          "keywords": [
+            "non-null",
+            "not null",
+            "skips null",
+            "ignores null",
+            "ignore null",
+            "skip null",
+            "where the column is null",
+            "where col is null"
+          ]
+        },
+        {
+          "point": "COUNT(DISTINCT col) counts different non-NULL values",
+          "weight": 2,
+          "keywords": [
+            "different",
+            "unique"
+          ]
+        },
+        {
+          "point": "SUM and AVG ignore NULLs, and SUM over no rows is NULL, so use COALESCE",
+          "weight": 3,
+          "keywords": [
+            "coalesce",
+            "sum and avg ignore",
+            "avg ignores",
+            "avg skips"
+          ]
+        },
+        {
+          "point": "Comparing with NULL gives unknown: use IS NULL or IS DISTINCT FROM, never = NULL",
+          "weight": 2,
+          "keywords": [
+            "is null",
+            "unknown",
+            "is distinct from"
+          ]
+        }
+      ],
+      "modelAnswer": "COUNT(*) counts all rows. COUNT(dept_id) counts only rows where dept_id is not null. COUNT(DISTINCT dept_id) counts the different non-null values.\n```sql\nSELECT COUNT(*) AS all_rows, COUNT(dept_id) AS with_dept, COUNT(DISTINCT dept_id) AS depts\nFROM employees;\n```\nSUM and AVG ignore NULLs too, so AVG(bonus) is the average among people who have a bonus. To treat missing as zero, use AVG(COALESCE(bonus, 0)). SUM over no rows returns NULL, not 0, so I wrap it: COALESCE(SUM(total), 0). Any comparison with NULL, even NULL = NULL, is unknown, so I test with IS NULL.",
+      "followUp": "What does COUNT(*) return for a department with no employees after a LEFT JOIN, and what should you count instead?",
+      "explanation": {
+        "steps": [
+          "The table has 7 rows, and one employee has no department.",
+          "COUNT(*) is 7. COUNT(dept_id) is 6, because the NULL is skipped.",
+          "COUNT(DISTINCT dept_id) is 2, because only two different departments appear.",
+          "SUM and AVG skip NULLs in the same way. Use COALESCE when NULL should mean 0."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "t",
+              "label": "dept_id: 1, 1, 1, 1, 2, 2, NULL",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "COUNT(*)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "COUNT(dept_id)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "COUNT(DISTINCT dept_id)",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "ra",
+              "label": "7 (all rows)",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "rb",
+              "label": "6 (NULL skipped)",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "rc",
+              "label": "2 (values 1 and 2)",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "t",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "t",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "t",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "ra",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "rb",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "rc",
+              "label": ""
+            }
+          ],
+          "caption": "The same column, counted three ways."
+        }
+      }
+    },
+    {
+      "id": "sql-second-highest",
+      "level": "junior",
+      "prompt": "Find the second highest salary in employees(id, name, salary). What should happen when two people share the top salary, or when there is only one salary?",
+      "keyPoints": [
+        {
+          "point": "Use DISTINCT (or DENSE_RANK) so people who share the top salary count once",
+          "weight": 4,
+          "keywords": [
+            "distinct",
+            "dense_rank"
+          ]
+        },
+        {
+          "point": "Sort descending and skip one: ORDER BY salary DESC LIMIT 1 OFFSET 1, or MAX below the MAX",
+          "weight": 4,
+          "keywords": [
+            "offset 1",
+            "max(salary) from",
+            "less than the max",
+            "< (select max",
+            "below the max",
+            "= 2",
+            "rank 2"
+          ]
+        },
+        {
+          "point": "Return NULL when there is no second salary, for example with a scalar subquery or MAX",
+          "weight": 2,
+          "keywords": [
+            "return null",
+            "returns null",
+            "into null",
+            "null when",
+            "null if",
+            "no second"
+          ]
+        }
+      ],
+      "modelAnswer": "The trap is ties: if two people share the top salary, the second row is still the top salary. So I work on distinct values:\n```sql\nSELECT (\n  SELECT DISTINCT salary\n  FROM employees\n  ORDER BY salary DESC\n  LIMIT 1 OFFSET 1\n) AS second_highest;\n```\nThe outer SELECT turns no row into NULL when there is only one salary. An equivalent version is:\n```sql\nSELECT MAX(salary) AS second_highest\nFROM employees\nWHERE salary < (SELECT MAX(salary) FROM employees);\n```\nFor the Nth highest, or to return the people as well, I'd use DENSE_RANK() OVER (ORDER BY salary DESC) in a subquery and keep the rows where the rank is N.",
+      "followUp": "Change it to return the names of everyone who earns the second highest salary.",
+      "explanation": {
+        "steps": [
+          "Write down the salaries from high to low: 200, 180, 150, 150, ...",
+          "Remove duplicates, so a tie at the top can't fill both first and second place.",
+          "Skip one value with OFFSET 1 and take the next with LIMIT 1.",
+          "If nothing is left, the scalar subquery returns NULL."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "200, 200, 180, 150",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "d",
+              "label": "DISTINCT",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "o",
+              "label": "ORDER BY salary DESC",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "l",
+              "label": "OFFSET 1 LIMIT 1",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "180",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "d",
+              "label": ""
+            },
+            {
+              "from": "d",
+              "to": "o",
+              "label": "200,180,150"
+            },
+            {
+              "from": "o",
+              "to": "l",
+              "label": "skip 200"
+            },
+            {
+              "from": "l",
+              "to": "r",
+              "label": ""
+            }
+          ],
+          "caption": "Without DISTINCT, the tie at 200 would return 200 again."
+        }
+      }
+    },
+    {
+      "id": "sql-top-n-per-group",
+      "level": "mid",
+      "prompt": "Return the two highest-paid employees in each department. Explain ROW_NUMBER, RANK and DENSE_RANK, and which you would pick.",
+      "keyPoints": [
+        {
+          "point": "Use a window function with PARTITION BY department ORDER BY salary DESC",
+          "weight": 4,
+          "keywords": [
+            "partition by"
+          ]
+        },
+        {
+          "point": "Filter on the rank in an outer query or CTE, since WHERE can't see window functions",
+          "weight": 2,
+          "keywords": [
+            "outer query",
+            "cte",
+            "subquery",
+            "with ranked",
+            "can't be used in where",
+            "where rn",
+            "where rnk"
+          ]
+        },
+        {
+          "point": "ROW_NUMBER gives each row a unique number, even on ties",
+          "weight": 2,
+          "keywords": [
+            "row_number"
+          ]
+        },
+        {
+          "point": "RANK leaves gaps after ties, DENSE_RANK doesn't",
+          "weight": 2,
+          "keywords": [
+            "gap",
+            "1, 1, 3",
+            "1, 1, 2",
+            "1,1,3",
+            "1,1,2",
+            "skips"
+          ]
+        }
+      ],
+      "modelAnswer": "I number the rows inside each department with a window function, then filter in an outer query, because window functions run after WHERE:\n```sql\nSELECT dept_id, name, salary\nFROM (\n  SELECT dept_id, name, salary,\n         ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC, id) AS rn\n  FROM employees\n  WHERE dept_id IS NOT NULL\n) ranked\nWHERE rn <= 2\nORDER BY dept_id, rn;\n```\nFor salaries 200, 200, 150: ROW_NUMBER gives 1, 2, 3, so exactly N rows come back. RANK gives 1, 1, 3, with a gap after the tie. DENSE_RANK gives 1, 1, 2. I pick ROW_NUMBER for exactly two people (with id as a tie-breaker so the result is stable), RANK to include everyone tied at the cut-off, and DENSE_RANK for the top two salary levels.",
+      "followUp": "How would you do this with a LATERAL join, and when could that be faster?",
+      "explanation": {
+        "steps": [
+          "PARTITION BY dept_id restarts the numbering for every department.",
+          "ORDER BY salary DESC puts the best paid first, so they get 1 and 2.",
+          "Window functions are calculated after WHERE, so wrap the query and filter outside.",
+          "Choose the function by how ties should behave: unique numbers, gaps, or no gaps."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "e",
+              "label": "employees",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "p1",
+              "label": "Engineering partition",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "p2",
+              "label": "Sales partition",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "n1",
+              "label": "Asha 1, John 2, Ravi 3",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "n2",
+              "label": "Vik 1, Sara 2",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "w",
+              "label": "WHERE rn <= 2",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "2 rows per department",
+              "kind": "store",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "e",
+              "to": "p1",
+              "label": "partition"
+            },
+            {
+              "from": "e",
+              "to": "p2",
+              "label": "partition"
+            },
+            {
+              "from": "p1",
+              "to": "n1",
+              "label": "number"
+            },
+            {
+              "from": "p2",
+              "to": "n2",
+              "label": "number"
+            },
+            {
+              "from": "n1",
+              "to": "w",
+              "label": ""
+            },
+            {
+              "from": "n2",
+              "to": "w",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "r",
+              "label": ""
+            }
+          ],
+          "caption": "Number inside each partition, then filter outside."
+        }
+      }
+    },
+    {
+      "id": "sql-running-total",
+      "level": "mid",
+      "prompt": "Given daily_sales(day, amount), write a query with a running total and a 3-row moving average. What is the window frame, and what is the default one?",
+      "keyPoints": [
+        {
+          "point": "Running total: SUM(amount) OVER (ORDER BY day)",
+          "weight": 3,
+          "keywords": [
+            "over (order by",
+            "over(order by",
+            "sum(amount) over"
+          ]
+        },
+        {
+          "point": "Moving average: AVG with ROWS BETWEEN 2 PRECEDING AND CURRENT ROW",
+          "weight": 3,
+          "keywords": [
+            "2 preceding",
+            "rows between"
+          ]
+        },
+        {
+          "point": "The frame is the set of rows around the current row that the function sees",
+          "weight": 2,
+          "keywords": [
+            "frame"
+          ]
+        },
+        {
+          "point": "The default with ORDER BY is RANGE UNBOUNDED PRECEDING to CURRENT ROW, which includes ties",
+          "weight": 2,
+          "keywords": [
+            "unbounded preceding",
+            "range",
+            "peers",
+            "ties"
+          ]
+        }
+      ],
+      "modelAnswer": "Both are window functions, so every row stays in the result:\n```sql\nSELECT day, amount,\n       SUM(amount) OVER (ORDER BY day ROWS UNBOUNDED PRECEDING) AS running_total,\n       ROUND(AVG(amount) OVER (ORDER BY day\n             ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 2) AS moving_avg\nFROM daily_sales\nORDER BY day;\n```\nThe frame is the slice of the partition the function sees for the current row. With ORDER BY and no explicit frame, the default is RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW. RANGE treats rows with the same day as peers and adds them together, so if days can repeat, the running total jumps for all of them at once. ROWS counts physical rows. Note that 3 rows equal 3 days only if no day is missing.",
+      "followUp": "How would you restart the running total every month?",
+      "explanation": {
+        "steps": [
+          "Sort the rows by day.",
+          "For the running total, the frame grows: from the first row to the current row.",
+          "For the moving average, the frame slides: the current row and the 2 before it.",
+          "State ROWS explicitly, because the default RANGE also includes rows with an equal day."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "r1",
+              "label": "day 1: 10",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "r2",
+              "label": "day 2: 20",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "r3",
+              "label": "day 3: 30",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "r4",
+              "label": "day 4: 40 (current)",
+              "kind": "func",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "t",
+              "label": "running total 100",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "m",
+              "label": "moving avg 30",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "r1",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "r2",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "r3",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "r4",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "r2",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "r3",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "r4",
+              "to": "m",
+              "label": ""
+            }
+          ],
+          "caption": "At day 4 the running total sees all 4 rows; the moving average sees the last 3."
+        }
+      }
+    },
+    {
+      "id": "sql-month-growth",
+      "level": "mid",
+      "prompt": "From orders(id, total, created_at), show revenue per month and the percentage change from the previous month.",
+      "keyPoints": [
+        {
+          "point": "Group by month with date_trunc('month', created_at)",
+          "weight": 3,
+          "keywords": [
+            "date_trunc",
+            "to_char",
+            "group by month",
+            "extract"
+          ]
+        },
+        {
+          "point": "Use LAG to read the previous month's revenue",
+          "weight": 4,
+          "keywords": [
+            "lag"
+          ]
+        },
+        {
+          "point": "Aggregate first (CTE or subquery), then apply the window function",
+          "weight": 1,
+          "keywords": [
+            "cte",
+            "subquery",
+            "with monthly",
+            "aggregate first"
+          ]
+        },
+        {
+          "point": "Guard against division by zero with NULLIF, and expect NULL for the first month",
+          "weight": 2,
+          "keywords": [
+            "nullif",
+            "division by zero",
+            "divide by zero",
+            "first month"
+          ]
+        }
+      ],
+      "modelAnswer": "I aggregate to one row per month in a CTE, then use LAG to look at the previous row:\n```sql\nWITH monthly AS (\n  SELECT date_trunc('month', created_at)::date AS month, SUM(total) AS revenue\n  FROM orders\n  GROUP BY 1\n)\nSELECT month, revenue,\n       ROUND(100.0 * (revenue - LAG(revenue) OVER (ORDER BY month))\n             / NULLIF(LAG(revenue) OVER (ORDER BY month), 0), 1) AS growth_pct\nFROM monthly\nORDER BY month;\n```\nThe first month has no previous row, so LAG returns NULL and the growth is NULL. NULLIF avoids a division by zero. One more trap: a month with no orders produces no row, so LAG would compare with an older month. If that matters, I LEFT JOIN from a generate_series of months.",
+      "followUp": "How would you compare with the same month last year instead?",
+      "explanation": {
+        "steps": [
+          "Collapse the orders to one row per month.",
+          "Put the months in order.",
+          "LAG(revenue) fetches the value from the row before.",
+          "growth = (current - previous) / previous. The first month has no previous row, so it is NULL."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "o",
+              "label": "orders",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "g",
+              "label": "SUM per month",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "j",
+              "label": "Jan: 100",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "f",
+              "label": "Feb: 150",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "l",
+              "label": "LAG = 100",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "growth 50.0%",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "o",
+              "to": "g",
+              "label": ""
+            },
+            {
+              "from": "g",
+              "to": "j",
+              "label": ""
+            },
+            {
+              "from": "j",
+              "to": "f",
+              "label": "next month"
+            },
+            {
+              "from": "f",
+              "to": "l",
+              "label": "look back"
+            },
+            {
+              "from": "l",
+              "to": "r",
+              "label": "(150-100)/100"
+            }
+          ],
+          "caption": "LAG lets a row read the one before it."
+        }
+      }
+    },
+    {
+      "id": "sql-delete-duplicates",
+      "level": "mid",
+      "prompt": "Table contacts(id, email) has duplicate emails. Delete the duplicates and keep the lowest id for each email. How do you stop it from happening again?",
+      "keyPoints": [
+        {
+          "point": "Find the duplicates with GROUP BY email HAVING COUNT(*) > 1, or ROW_NUMBER partitioned by email",
+          "weight": 3,
+          "keywords": [
+            "row_number",
+            "having count",
+            "partition by email",
+            "group by email"
+          ]
+        },
+        {
+          "point": "Delete rows that have a smaller id with the same email, or whose row number is above 1",
+          "weight": 3,
+          "keywords": [
+            "rn > 1",
+            "b.id < a.id",
+            "a.id > b.id",
+            "min(id)",
+            "greater than 1",
+            "smaller id",
+            "lower id"
+          ]
+        },
+        {
+          "point": "Add a UNIQUE constraint or index so the database prevents new duplicates",
+          "weight": 3,
+          "keywords": [
+            "unique"
+          ]
+        },
+        {
+          "point": "Run it in a transaction and check the rows with a SELECT first",
+          "weight": 1,
+          "keywords": [
+            "transaction",
+            "begin",
+            "select first",
+            "rollback",
+            "backup"
+          ]
+        }
+      ],
+      "modelAnswer": "First I look at the damage with GROUP BY email HAVING COUNT(*) > 1. Then, in a transaction, I delete every row that has a twin with a smaller id:\n```sql\nBEGIN;\n\nDELETE FROM contacts a\nUSING contacts b\nWHERE a.email = b.email\n  AND a.id > b.id;\n\nALTER TABLE contacts ADD CONSTRAINT contacts_email_key UNIQUE (email);\n\nCOMMIT;\n```\nThe same delete can be written with ROW_NUMBER() OVER (PARTITION BY email ORDER BY id) and removing the rows with a number greater than 1. The UNIQUE constraint is the important part: a check in Go code alone has a race, because two requests can both see no row and both insert. If Foo@x.com and foo@x.com are the same person, I add a unique index on lower(email) instead. On a large live table I delete in batches and build the index with CREATE UNIQUE INDEX CONCURRENTLY.",
+      "followUp": "Other tables reference the contacts you are about to delete. What do you do first?",
+      "explanation": {
+        "steps": [
+          "Group the rows by email.",
+          "In each group, keep the row with the smallest id.",
+          "Delete every row for which a smaller id with the same email exists.",
+          "Add UNIQUE(email), so a new duplicate fails at insert."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "id 1: a@x.com",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "id 3: a@x.com",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "id 2: b@x.com",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "d",
+              "label": "DELETE where a smaller id exists",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "k",
+              "label": "ids 1 and 2 stay",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "u",
+              "label": "UNIQUE (email)",
+              "kind": "func",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "x",
+              "label": "id 3 deleted",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "d",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "d",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "d",
+              "label": ""
+            },
+            {
+              "from": "d",
+              "to": "k",
+              "label": "keep"
+            },
+            {
+              "from": "d",
+              "to": "x",
+              "label": "delete",
+              "style": "dashed"
+            },
+            {
+              "from": "k",
+              "to": "u",
+              "label": "protect"
+            }
+          ],
+          "caption": "Clean up once, then let the constraint protect the table."
+        }
+      }
+    },
+    {
+      "id": "sql-latest-per-group",
+      "level": "mid",
+      "prompt": "Get the latest order of each customer from orders(id, customer_id, total, created_at). Show a PostgreSQL way and say which index helps.",
+      "keyPoints": [
+        {
+          "point": "DISTINCT ON (customer_id) with ORDER BY customer_id, created_at DESC",
+          "weight": 4,
+          "keywords": [
+            "distinct on",
+            "row_number",
+            "lateral"
+          ]
+        },
+        {
+          "point": "ORDER BY must start with the DISTINCT ON column; the rest decides which row is kept",
+          "weight": 2,
+          "keywords": [
+            "created_at desc",
+            "order by customer_id"
+          ]
+        },
+        {
+          "point": "Index on (customer_id, created_at DESC), plus id if it breaks ties",
+          "weight": 3,
+          "keywords": [
+            "(customer_id, created_at",
+            "index on customer_id and created_at",
+            "index on customer_id, created_at",
+            "composite index"
+          ]
+        },
+        {
+          "point": "ROW_NUMBER or a LATERAL join is the alternative, and LATERAL suits few customers with many orders",
+          "weight": 1,
+          "keywords": [
+            "row_number",
+            "lateral"
+          ]
+        }
+      ],
+      "modelAnswer": "In PostgreSQL the shortest answer is DISTINCT ON, which keeps the first row of each group in the sort order:\n```sql\nSELECT DISTINCT ON (customer_id) customer_id, id, total, created_at\nFROM orders\nORDER BY customer_id, created_at DESC, id DESC;\n```\nAn index on (customer_id, created_at DESC, id DESC) lets PostgreSQL read the rows already sorted. The portable version is ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC) with rn = 1. If there are few customers and each has a great many orders, a LATERAL join is best, because it jumps into the index once per customer and reads one row:\n```sql\nSELECT c.id, o.id AS order_id, o.total\nFROM customers c\nCROSS JOIN LATERAL (\n  SELECT id, total FROM orders\n  WHERE customer_id = c.id\n  ORDER BY created_at DESC, id DESC LIMIT 1\n) o\nORDER BY c.id;\n```\n",
+      "followUp": "How do you include customers who have no orders at all?",
+      "explanation": {
+        "steps": [
+          "Sort by customer, then newest order first.",
+          "DISTINCT ON keeps only the first row for each customer, which is the newest.",
+          "An index in the same order means no separate sort is needed.",
+          "With few customers and many orders, LATERAL reads just one index entry per customer."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "o",
+              "label": "orders",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "sort: customer, newest first",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "customer 1: Mar, Feb, Jan",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "customer 2: Feb, Jan",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "ra",
+              "label": "keep Mar",
+              "kind": "store",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "rb",
+              "label": "keep Feb",
+              "kind": "store",
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "o",
+              "to": "s",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "ra",
+              "label": "first row"
+            },
+            {
+              "from": "b",
+              "to": "rb",
+              "label": "first row"
+            }
+          ],
+          "caption": "DISTINCT ON keeps the first row of each sorted group."
+        }
+      }
+    },
+    {
+      "id": "sql-conditional-aggregation",
+      "level": "junior",
+      "prompt": "In one query, show each customer's total number of orders, how many are paid and how many are cancelled, as separate columns.",
+      "keyPoints": [
+        {
+          "point": "GROUP BY customer so there is one row per customer",
+          "weight": 3,
+          "keywords": [
+            "group by"
+          ]
+        },
+        {
+          "point": "Count conditionally with COUNT(*) FILTER (WHERE ...) or SUM(CASE WHEN ... THEN 1 ELSE 0 END)",
+          "weight": 5,
+          "keywords": [
+            "filter (where",
+            "filter(where",
+            "case when",
+            "filter clause"
+          ]
+        },
+        {
+          "point": "One pass over the table instead of a separate query or subquery per status",
+          "weight": 2,
+          "keywords": [
+            "one pass",
+            "single pass",
+            "once",
+            "one scan",
+            "single scan",
+            "one query"
+          ]
+        }
+      ],
+      "modelAnswer": "I group by customer and count conditionally. PostgreSQL has the FILTER clause for this:\n```sql\nSELECT customer_id,\n       COUNT(*) AS orders,\n       COUNT(*) FILTER (WHERE status = 'paid') AS paid,\n       COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled\nFROM orders\nGROUP BY customer_id\nORDER BY customer_id;\n```\nThe portable version, which also works in MySQL, is SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END). Both read the table once. A separate subquery per status would read it several times.",
+      "followUp": "How would you add the percentage of paid orders without an integer division bug?",
+      "explanation": {
+        "steps": [
+          "Group the orders by customer.",
+          "COUNT(*) counts every row in the group.",
+          "FILTER (or CASE) lets another counter look only at the rows with one status.",
+          "All the counters run in a single pass over the table."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "o",
+              "label": "orders of customer 1",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "COUNT(*)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "FILTER status = 'paid'",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "FILTER status = 'cancelled'",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "r",
+              "label": "one row: 3, 2, 1",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "o",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "o",
+              "to": "p",
+              "label": ""
+            },
+            {
+              "from": "o",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "r",
+              "label": "3"
+            },
+            {
+              "from": "p",
+              "to": "r",
+              "label": "2"
+            },
+            {
+              "from": "c",
+              "to": "r",
+              "label": "1"
+            }
+          ],
+          "caption": "One scan feeds three counters."
+        }
+      }
+    },
+    {
+      "id": "sql-gaps-islands",
+      "level": "senior",
+      "prompt": "Given logins(user_id, day) with at most one row per user and day, find each user's longest streak of consecutive login days.",
+      "keyPoints": [
+        {
+          "point": "Number each user's days with ROW_NUMBER ordered by day",
+          "weight": 3,
+          "keywords": [
+            "row_number",
+            "number the days",
+            "number the rows"
+          ]
+        },
+        {
+          "point": "day minus the row number is constant within a consecutive run",
+          "weight": 4,
+          "keywords": [
+            "constant",
+            "same value",
+            "day - ",
+            "minus the row number",
+            "minus row_number",
+            "subtract"
+          ]
+        },
+        {
+          "point": "Group by user and that value, count the rows, then take the maximum per user",
+          "weight": 2,
+          "keywords": [
+            "group by",
+            "max("
+          ]
+        },
+        {
+          "point": "It is the gaps and islands pattern; LAG with a running sum also works",
+          "weight": 1,
+          "keywords": [
+            "islands",
+            "lag"
+          ]
+        }
+      ],
+      "modelAnswer": "This is the gaps and islands pattern. If I number a user's days in order and subtract that number from the day, every day in an unbroken run gives the same date, because both grow by one. A gap changes the value. So that date identifies the streak:\n```sql\nWITH numbered AS (\n  SELECT user_id, day,\n         day - (ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day))::int AS island\n  FROM logins\n), streaks AS (\n  SELECT user_id, island, COUNT(*) AS days\n  FROM numbered\n  GROUP BY user_id, island\n)\nSELECT user_id, MAX(days) AS longest_streak\nFROM streaks\nGROUP BY user_id\nORDER BY user_id;\n```\nIf a user could have several rows on one day, I'd select the distinct days first, or the numbering would run ahead of the dates. The alternative is LAG to flag the start of each streak and a running SUM of the flags as the streak id, which also works when a gap is defined as, say, more than 30 minutes.",
+      "followUp": "How would you find only the users whose streak is still running today?",
+      "explanation": {
+        "steps": [
+          "Number the days 1, 2, 3, ... for each user.",
+          "Subtract the number from the day. Consecutive days all give the same date.",
+          "After a missed day the result changes, so a new island starts.",
+          "Count the rows per island, then take the largest per user."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "d1",
+              "label": "Jan 1 - 1",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "d2",
+              "label": "Jan 2 - 2",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "d3",
+              "label": "Jan 5 - 3",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "d4",
+              "label": "Jan 6 - 4",
+              "kind": "data",
+              "col": 0,
+              "row": 3
+            },
+            {
+              "id": "d5",
+              "label": "Jan 7 - 5",
+              "kind": "data",
+              "col": 0,
+              "row": 4
+            },
+            {
+              "id": "i1",
+              "label": "island Dec 31: 2 days",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "i2",
+              "label": "island Jan 2: 3 days",
+              "kind": "store",
+              "col": 1,
+              "row": 3
+            },
+            {
+              "id": "m",
+              "label": "longest streak = 3",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "d1",
+              "to": "i1",
+              "label": ""
+            },
+            {
+              "from": "d2",
+              "to": "i1",
+              "label": ""
+            },
+            {
+              "from": "d3",
+              "to": "i2",
+              "label": ""
+            },
+            {
+              "from": "d4",
+              "to": "i2",
+              "label": ""
+            },
+            {
+              "from": "d5",
+              "to": "i2",
+              "label": ""
+            },
+            {
+              "from": "i1",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "i2",
+              "to": "m",
+              "label": "max"
+            }
+          ],
+          "caption": "day minus row number stays the same inside a streak."
+        }
+      }
+    },
+    {
+      "id": "sql-index-basics",
+      "level": "junior",
+      "prompt": "What is a database index, how does a B-tree index speed up a query, and what does it cost you?",
+      "keyPoints": [
+        {
+          "point": "A separate, sorted structure with pointers to the table rows",
+          "weight": 3,
+          "keywords": [
+            "sorted",
+            "ordered",
+            "balanced tree",
+            "pointer",
+            "separate structure"
+          ]
+        },
+        {
+          "point": "A lookup walks a few tree levels, O(log n), instead of scanning every row",
+          "weight": 3,
+          "keywords": [
+            "log n",
+            "levels",
+            "instead of scanning",
+            "full scan",
+            "sequential scan",
+            "seq scan",
+            "full table scan"
+          ]
+        },
+        {
+          "point": "It also helps ranges and ORDER BY, not only equality",
+          "weight": 2,
+          "keywords": [
+            "range",
+            "order by",
+            "sorting"
+          ]
+        },
+        {
+          "point": "Costs: slower INSERT, UPDATE and DELETE, and more disk and memory",
+          "weight": 2,
+          "keywords": [
+            "slower insert",
+            "slow down insert",
+            "writes",
+            "write cost",
+            "disk",
+            "storage",
+            "every insert"
+          ]
+        }
+      ],
+      "modelAnswer": "An index is a separate, sorted structure that stores the indexed values with pointers to the table rows, like the index at the back of a book. A B-tree is a balanced tree: PostgreSQL walks from the root to a leaf in a few steps, O(log n), instead of reading the whole table with a sequential scan. Because the leaves are sorted and linked, the same index also serves ranges (BETWEEN, <, >) and ORDER BY.\n```sql\nCREATE INDEX orders_customer_id_idx ON orders (customer_id);\n```\nThe cost is that every INSERT, DELETE and most UPDATEs must maintain each index, and indexes take disk space and cache memory. So I index columns used in WHERE, JOIN and ORDER BY of real queries, and drop the ones that are never used. PostgreSQL indexes primary keys and unique constraints for you, but not foreign keys.",
+      "followUp": "Why does PostgreSQL sometimes ignore an index on a small table?",
+      "explanation": {
+        "steps": [
+          "Without an index, finding customer 42 means reading every row.",
+          "The B-tree root says which branch holds 42, and so does the next level.",
+          "The leaf holds 42 and a pointer to the row in the table.",
+          "Three or four page reads replace thousands. In exchange, every write must update the index."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "customer_id = 42",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "r",
+              "label": "root: 1 ... 50 ... 100",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "branch: 1 to 49",
+              "kind": "store",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "b",
+              "label": "branch: 50 to 100",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "l",
+              "label": "leaf: 41, 42, 43",
+              "kind": "store",
+              "col": 0,
+              "row": 3
+            },
+            {
+              "id": "t",
+              "label": "table row",
+              "kind": "data",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "r",
+              "label": "start at the root"
+            },
+            {
+              "from": "r",
+              "to": "a",
+              "label": "42 < 50"
+            },
+            {
+              "from": "r",
+              "to": "b",
+              "label": "skipped",
+              "style": "dashed"
+            },
+            {
+              "from": "a",
+              "to": "l",
+              "label": "go down"
+            },
+            {
+              "from": "l",
+              "to": "t",
+              "label": "pointer"
+            }
+          ],
+          "caption": "A B-tree lookup touches one page per level."
+        }
+      }
+    },
+    {
+      "id": "sql-composite-index",
+      "level": "mid",
+      "prompt": "Your app runs: SELECT * FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20. Which index do you create, and why does the column order matter?",
+      "keyPoints": [
+        {
+          "point": "A composite index on (customer_id, created_at DESC)",
+          "weight": 4,
+          "keywords": [
+            "(customer_id, created_at",
+            "customer_id first",
+            "customer_id, then created_at",
+            "customer_id and then created_at",
+            "customer_id then created_at"
+          ]
+        },
+        {
+          "point": "Equality columns first, then the sort or range column",
+          "weight": 3,
+          "keywords": [
+            "equality"
+          ]
+        },
+        {
+          "point": "The rows are already in order, so there is no sort and the scan stops after 20",
+          "weight": 2,
+          "keywords": [
+            "already sorted",
+            "already in order",
+            "no sort",
+            "avoid the sort",
+            "avoids the sort",
+            "without a sort",
+            "without sorting",
+            "stops after"
+          ]
+        },
+        {
+          "point": "Leftmost prefix: it also serves customer_id alone, but not created_at alone",
+          "weight": 1,
+          "keywords": [
+            "leftmost",
+            "prefix",
+            "left-most",
+            "customer_id alone",
+            "created_at alone"
+          ]
+        }
+      ],
+      "modelAnswer": "I create one composite index with the equality column first and the sort column second:\n```sql\nCREATE INDEX orders_customer_created_idx\n  ON orders (customer_id, created_at DESC);\n```\nAll entries for one customer sit next to each other and are already sorted by date, so PostgreSQL jumps to the customer, reads 20 entries and stops: no sort. The reverse order, (created_at, customer_id), would have to walk all dates and discard other customers' rows. By the leftmost prefix rule this index also serves WHERE customer_id = $1 alone, so a separate index on customer_id is redundant. It doesn't help a query on created_at alone in general. (PostgreSQL 18 can sometimes skip-scan over a leading column with few distinct values, but I don't design for that.)",
+      "followUp": "The query gains AND status = 'paid'. Does the index need to change?",
+      "explanation": {
+        "steps": [
+          "Picture a phone book sorted by last name, then first name.",
+          "customer_id = 42 is the last name: one jump finds the block.",
+          "Inside the block the entries are sorted by created_at, newest first.",
+          "Read 20 entries and stop. There is nothing to sort and nothing to discard."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "customer 42, newest 20",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "(41, Jan 3)",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "(42, Mar 9)",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "(42, Feb 2)",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "d",
+              "label": "(43, Mar 8)",
+              "kind": "store",
+              "col": 1,
+              "row": 3
+            },
+            {
+              "id": "r",
+              "label": "20 rows, already sorted",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "b",
+              "label": "jump"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "next entry"
+            },
+            {
+              "from": "c",
+              "to": "r",
+              "label": "stop at 20"
+            },
+            {
+              "from": "b",
+              "to": "r",
+              "label": ""
+            }
+          ],
+          "caption": "Index entries are ordered by customer first, then by date."
+        }
+      }
+    },
+    {
+      "id": "sql-index-not-used",
+      "level": "mid",
+      "prompt": "You added an index, but EXPLAIN still shows a sequential scan. What reasons would you check?",
+      "keyPoints": [
+        {
+          "point": "A function or expression on the column, like lower(email), needs an expression index",
+          "weight": 3,
+          "keywords": [
+            "function",
+            "lower(",
+            "expression",
+            "date("
+          ]
+        },
+        {
+          "point": "The condition matches a large share of the rows, or the table is small, so a scan really is cheaper",
+          "weight": 3,
+          "keywords": [
+            "selectiv",
+            "large share",
+            "most of the table",
+            "most rows",
+            "large part",
+            "small table",
+            "table is small",
+            "many rows",
+            "cheaper"
+          ]
+        },
+        {
+          "point": "The query can't use the index order: a LIKE '%x' wildcard, a skipped leading column, or a type mismatch",
+          "weight": 2,
+          "keywords": [
+            "wildcard",
+            "like '%",
+            "leading column",
+            "leftmost",
+            "type mismatch",
+            "cast",
+            "different type"
+          ]
+        },
+        {
+          "point": "Stale statistics: run ANALYZE",
+          "weight": 2,
+          "keywords": [
+            "analyze the table",
+            "run analyze",
+            "statistics",
+            "stats"
+          ]
+        }
+      ],
+      "modelAnswer": "I go through these:\n1. The query wraps the column in a function. WHERE lower(email) = $1 can't use an index on email; it needs an expression index:\n```sql\nCREATE INDEX users_lower_email_idx ON users (lower(email));\nSELECT id FROM users WHERE lower(email) = 'a@x.com';\n```\n2. The condition is not selective. If status = 'paid' matches 95% of the rows, or the table is small, reading it in sequence is cheaper, and the planner is right.\n3. The index can't serve the predicate: LIKE '%phone' starts with a wildcard, the leading column of a composite index is missing, or a cast changes the column's type.\n4. Statistics are stale after a bulk load, so the row estimates are wrong. I run ANALYZE and compare estimated with actual rows in EXPLAIN ANALYZE.\nTo test whether the index can be used at all, I SET enable_seqscan = off in my own session and look at the cost of the other plan.",
+      "followUp": "How do you index a search like WHERE name ILIKE '%phone%'?",
+      "explanation": {
+        "steps": [
+          "Ask first: can this condition use the order of the index at all?",
+          "A function on the column, or a leading %, hides that order.",
+          "If it can be used, ask how many rows match. For a large share, a sequential scan is cheaper.",
+          "If the planner guesses the row count wrongly, refresh the statistics with ANALYZE."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "index ignored",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "function on column?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "matches most rows?",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "stale statistics?",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "ra",
+              "label": "expression index",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "rb",
+              "label": "seq scan is right",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "rc",
+              "label": "run ANALYZE",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "ra",
+              "label": "yes"
+            },
+            {
+              "from": "b",
+              "to": "rb",
+              "label": "yes"
+            },
+            {
+              "from": "c",
+              "to": "rc",
+              "label": "yes"
+            }
+          ],
+          "caption": "The three most common reasons, with what to do about each."
+        }
+      }
+    },
+    {
+      "id": "sql-read-explain",
+      "level": "mid",
+      "prompt": "Read this plan. What is wrong and what would you do?\n```text\nLimit (actual time=38.355..38.360 rows=20 loops=1)\n  -> Sort (actual time=38.353..38.355 rows=20 loops=1)\n       Sort Key: created_at DESC\n       -> Seq Scan on orders (rows=21) (actual time=2.698..38.315 rows=23 loops=1)\n            Filter: (customer_id = 42)\n            Rows Removed by Filter: 999977\nExecution Time: 38.384 ms\n```\n",
+      "keyPoints": [
+        {
+          "point": "Read from the innermost node out: the sequential scan takes almost all of the time",
+          "weight": 3,
+          "keywords": [
+            "innermost",
+            "inside out",
+            "bottom up",
+            "bottom-up",
+            "most of the time",
+            "almost all the time",
+            "38 ms in",
+            "deepest"
+          ]
+        },
+        {
+          "point": "It read a million rows to keep 23: about 999,977 rows were thrown away",
+          "weight": 3,
+          "keywords": [
+            "million",
+            "thrown away",
+            "throws away",
+            "discard",
+            "to keep 23",
+            "for 23 rows",
+            "only 23"
+          ]
+        },
+        {
+          "point": "Create an index on (customer_id, created_at DESC), which also removes the sort",
+          "weight": 3,
+          "keywords": [
+            "create index",
+            "composite index",
+            "index on customer_id",
+            "index on (customer_id",
+            "add an index",
+            "(customer_id, created_at"
+          ]
+        },
+        {
+          "point": "The estimate (21) is close to the actual count (23), so statistics are fine",
+          "weight": 1,
+          "keywords": [
+            "estimate",
+            "statistics"
+          ]
+        }
+      ],
+      "modelAnswer": "I read a plan from the innermost node outwards. The Seq Scan takes 38 of the 38.4 ms: it reads about a million rows and throws away 999,977 of them to keep 23. The sort on top is trivial. The estimate of 21 rows is close to the actual 23, so statistics are fine; what is missing is an access path.\n```sql\nCREATE INDEX CONCURRENTLY orders_customer_created_idx\n  ON orders (customer_id, created_at DESC);\n```\nOn a test table with a million rows, the plan became an Index Scan with Index Cond: (customer_id = 42), no Sort node, and about 0.06 ms. CONCURRENTLY avoids blocking writes while it builds in production. I also remember that EXPLAIN ANALYZE really runs the statement, so for an UPDATE or DELETE I wrap it in BEGIN and ROLLBACK, and I add BUFFERS to see how many pages were read.",
+      "followUp": "What would you suspect if the plan said rows=21 estimated but rows=450000 actual?",
+      "explanation": {
+        "steps": [
+          "Start at the deepest line: Seq Scan on orders.",
+          "Rows Removed by Filter: 999977 means nearly all of the work was wasted.",
+          "An index on customer_id finds the 23 rows directly.",
+          "Adding created_at DESC to the index removes the Sort as well."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s",
+              "label": "Seq Scan: 1,000,000 rows",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "f",
+              "label": "Filter customer_id = 42",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "o",
+              "label": "Sort 23 rows",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "l",
+              "label": "Limit 20",
+              "kind": "data",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "i",
+              "label": "Index Scan: 20 entries",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "l2",
+              "label": "Limit 20, 0.06 ms",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "s",
+              "to": "f",
+              "label": "38 ms",
+              "style": "dashed"
+            },
+            {
+              "from": "f",
+              "to": "o",
+              "label": "23 rows"
+            },
+            {
+              "from": "o",
+              "to": "l",
+              "label": ""
+            },
+            {
+              "from": "i",
+              "to": "l2",
+              "label": "sorted"
+            }
+          ],
+          "caption": "Top: the plan in the question. Bottom: the plan with the right index."
+        }
+      }
+    },
+    {
+      "id": "sql-scan-types",
+      "level": "mid",
+      "prompt": "EXPLAIN can show Seq Scan, Index Scan, Index Only Scan and Bitmap Heap Scan. What does each one do, and when does the planner choose it?",
+      "keyPoints": [
+        {
+          "point": "Seq Scan reads the whole table: best for small tables or when many rows match",
+          "weight": 3,
+          "keywords": [
+            "whole table",
+            "entire table",
+            "every row",
+            "every page",
+            "all rows",
+            "all the rows"
+          ]
+        },
+        {
+          "point": "Index Scan follows the index to each row in the table: best for few rows",
+          "weight": 3,
+          "keywords": [
+            "few rows",
+            "small number of rows",
+            "each row in the table",
+            "fetches the row",
+            "one by one",
+            "selective"
+          ]
+        },
+        {
+          "point": "Index Only Scan answers from the index alone when it holds every needed column (and the page is all-visible)",
+          "weight": 2,
+          "keywords": [
+            "index alone",
+            "from the index",
+            "only the index",
+            "without visiting",
+            "without touching",
+            "visibility map",
+            "covering"
+          ]
+        },
+        {
+          "point": "Bitmap scan collects matching row locations first, then reads the table pages in order: for a medium number of rows, or to combine indexes",
+          "weight": 2,
+          "keywords": [
+            "bitmap of",
+            "builds a bitmap",
+            "collects",
+            "page order",
+            "combine",
+            "in between",
+            "medium"
+          ]
+        }
+      ],
+      "modelAnswer": "A Seq Scan reads the whole table, page by page. It is the best choice for small tables or when a large share of the rows match. An Index Scan walks the index and fetches each matching row from the table, which means random reads, so it suits few rows, or reading in index order with a LIMIT. An Index Only Scan answers from the index alone: every column the query needs is in the index, and the visibility map says the page is visible to everyone, so a well-vacuumed table matters. A Bitmap Heap Scan is in between: it first builds a bitmap of matching locations from the index, then reads the table pages in physical order, so each page is read once. It can also combine two indexes with BitmapAnd or BitmapOr. The planner estimates the row count from statistics and picks the lowest cost.",
+      "followUp": "Your Index Only Scan reports a high number of Heap Fetches. What does that tell you?",
+      "explanation": {
+        "steps": [
+          "How many rows match is the main question.",
+          "A handful: jump to each through the index (Index Scan).",
+          "A few percent: collect the locations first, then read each page once (Bitmap).",
+          "A large share: read everything in order (Seq Scan). If the index has all the columns, skip the table (Index Only)."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "how many rows match?",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "few: Index Scan",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "some: Bitmap Heap Scan",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "most: Seq Scan",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "t",
+              "label": "table pages",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "io",
+              "label": "Index Only Scan",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "t",
+              "label": "random"
+            },
+            {
+              "from": "b",
+              "to": "t",
+              "label": "page order"
+            },
+            {
+              "from": "c",
+              "to": "t",
+              "label": "all pages"
+            },
+            {
+              "from": "a",
+              "to": "io",
+              "label": "covered"
+            }
+          ],
+          "caption": "The planner picks a scan by the number of rows it expects."
+        }
+      }
+    },
+    {
+      "id": "sql-partial-covering-index",
+      "level": "senior",
+      "prompt": "Only 2% of a large orders table has status = 'pending', and a worker polls the oldest pending orders all day. How would you index that? What are partial and covering indexes?",
+      "keyPoints": [
+        {
+          "point": "Partial index: a WHERE clause in the index, so it only contains the pending rows",
+          "weight": 4,
+          "keywords": [
+            "where status = 'pending'",
+            "partial index",
+            "only contains",
+            "only the pending",
+            "only pending"
+          ]
+        },
+        {
+          "point": "It is small, stays in memory, and rows that are not pending don't have to be maintained in it",
+          "weight": 2,
+          "keywords": [
+            "small",
+            "in memory",
+            "cheap to maintain",
+            "cheaper writes",
+            "less space",
+            "fits in"
+          ]
+        },
+        {
+          "point": "Index created_at, so the oldest come first without a sort",
+          "weight": 2,
+          "keywords": [
+            "created_at"
+          ]
+        },
+        {
+          "point": "Covering index: INCLUDE extra columns so an index-only scan can answer the query",
+          "weight": 2,
+          "keywords": [
+            "include"
+          ]
+        }
+      ],
+      "modelAnswer": "A partial index contains only the rows that match its WHERE clause:\n```sql\nCREATE INDEX orders_pending_idx\n  ON orders (created_at) INCLUDE (customer_id)\n  WHERE status = 'pending';\n\nSELECT created_at, customer_id\nFROM orders\nWHERE status = 'pending'\nORDER BY created_at\nLIMIT 10;\n```\nIt holds 2% of the rows, so it is small, stays in memory, and orders that are never pending cost it nothing. Sorting by created_at gives the oldest first with no sort step. INCLUDE makes it a covering index: customer_id is stored in the leaf entries without being part of the key, so an index-only scan can answer this query. The query's WHERE must imply the index's WHERE, so the condition should be written as the literal status = 'pending'. With a parameter, a generic prepared plan can't prove that the index applies. A partial unique index is useful too, for example one active subscription per user.",
+      "followUp": "How would you enforce at most one active subscription per user with an index?",
+      "explanation": {
+        "steps": [
+          "A normal index on status stores all the rows, and 98% of them are never polled.",
+          "Adding WHERE status = 'pending' to the index keeps only the 2% that matter.",
+          "Because it is keyed by created_at, the first 10 entries are the 10 oldest.",
+          "INCLUDE adds the other columns the query reads, so the table isn't touched."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "t",
+              "label": "orders: 1,000,000 rows",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "f",
+              "label": "WHERE status = 'pending'",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "i",
+              "label": "partial index: 20,000",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "w",
+              "label": "worker",
+              "kind": "service",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "10 oldest pending",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "t",
+              "to": "f",
+              "label": ""
+            },
+            {
+              "from": "f",
+              "to": "i",
+              "label": "only 2%"
+            },
+            {
+              "from": "w",
+              "to": "i",
+              "label": "poll"
+            },
+            {
+              "from": "i",
+              "to": "r",
+              "label": "first 10 entries"
+            }
+          ],
+          "caption": "The index stores only the rows the worker asks for."
+        }
+      }
+    },
+    {
+      "id": "sql-index-types",
+      "level": "mid",
+      "prompt": "Besides B-tree, which index types does PostgreSQL offer, and when would you use GIN, GiST, BRIN or hash?",
+      "keyPoints": [
+        {
+          "point": "B-tree is the default, for equality, ranges and sorting",
+          "weight": 2,
+          "keywords": [
+            "default",
+            "equality and range",
+            "equality, range",
+            "ranges"
+          ]
+        },
+        {
+          "point": "GIN: many values per row, like JSONB, arrays, full-text and trigram search",
+          "weight": 3,
+          "keywords": [
+            "jsonb",
+            "array",
+            "full-text",
+            "full text",
+            "trigram"
+          ]
+        },
+        {
+          "point": "GiST: overlap and nearest-neighbour searches, like ranges and geometry",
+          "weight": 2,
+          "keywords": [
+            "geometr",
+            "overlap",
+            "nearest",
+            "postgis",
+            "range types",
+            "exclusion"
+          ]
+        },
+        {
+          "point": "BRIN: tiny index for huge tables stored in natural order, like time series",
+          "weight": 2,
+          "keywords": [
+            "time series",
+            "time-series",
+            "append-only",
+            "append only",
+            "min and max",
+            "min/max",
+            "physical order",
+            "natural order"
+          ]
+        },
+        {
+          "point": "Hash: equality only",
+          "weight": 1,
+          "keywords": [
+            "equality only",
+            "only equality",
+            "only for equality"
+          ]
+        }
+      ],
+      "modelAnswer": "B-tree is the default and covers equality, ranges and sorting. GIN is an inverted index for columns that hold many values per row: JSONB containment, arrays, full-text search, and with the pg_trgm extension, LIKE '%text%'.\n```sql\nCREATE INDEX events_payload_idx ON events USING gin (payload jsonb_path_ops);\nSELECT id FROM events WHERE payload @> '{\"type\": \"signup\"}';\n```\nGiST handles overlap and nearest-neighbour questions: geometry with PostGIS, range types, and exclusion constraints such as no overlapping bookings for one room. BRIN stores only the min and max per block of pages, so it is tiny. It works for huge append-only tables whose physical order follows the column, like a time-series created_at. Hash supports equality only, so a B-tree is usually fine instead. GIN speeds up reads, but it is slower to update than a B-tree.",
+      "followUp": "You query one key inside a JSONB column all the time. Is GIN still the best choice?",
+      "explanation": {
+        "steps": [
+          "Start from the operator in the query, not from the column type.",
+          "=, <, > and ORDER BY: B-tree.",
+          "Contains (@>), full text or LIKE '%x%': GIN.",
+          "Overlaps or nearest: GiST. A huge table already in time order: BRIN."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "what does the query ask?",
+              "kind": "func",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "b",
+              "label": "B-tree",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "g",
+              "label": "GIN",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "GiST",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "r",
+              "label": "BRIN",
+              "kind": "store",
+              "col": 2,
+              "row": 3
+            },
+            {
+              "id": "qb",
+              "label": "equals, range, sort",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "qg",
+              "label": "contains, text search",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "qs",
+              "label": "overlaps, nearest",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "qr",
+              "label": "huge, in time order",
+              "kind": "data",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "qb",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "qg",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "qs",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "qr",
+              "label": ""
+            },
+            {
+              "from": "qb",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "qg",
+              "to": "g",
+              "label": ""
+            },
+            {
+              "from": "qs",
+              "to": "s",
+              "label": ""
+            },
+            {
+              "from": "qr",
+              "to": "r",
+              "label": ""
+            }
+          ],
+          "caption": "Match the index type to the question the query asks."
+        }
+      }
+    },
+    {
+      "id": "sql-slow-query-steps",
+      "level": "mid",
+      "prompt": "An endpoint that used to take 50 ms now takes 4 seconds, and you suspect the database. Walk me through how you find and fix the slow query.",
+      "keyPoints": [
+        {
+          "point": "Find the query: pg_stat_statements, the slow query log or tracing",
+          "weight": 3,
+          "keywords": [
+            "pg_stat_statements",
+            "slow query log",
+            "log_min_duration",
+            "tracing",
+            "trace",
+            "apm"
+          ]
+        },
+        {
+          "point": "Run EXPLAIN (ANALYZE, BUFFERS) with the real parameters and read where time goes",
+          "weight": 3,
+          "keywords": [
+            "explain"
+          ]
+        },
+        {
+          "point": "Check what changed: data growth, stale statistics, a dropped index, a deploy, or lock waits",
+          "weight": 2,
+          "keywords": [
+            "what changed",
+            "data growth",
+            "statistics",
+            "lock",
+            "pg_stat_activity",
+            "deploy"
+          ]
+        },
+        {
+          "point": "Fix one thing (index, rewrite, fewer rows), then measure again and watch for side effects",
+          "weight": 2,
+          "keywords": [
+            "measure again",
+            "measure",
+            "compare before",
+            "verify",
+            "rewrite",
+            "add an index",
+            "add the index"
+          ]
+        }
+      ],
+      "modelAnswer": "First I confirm that it is the database: traces or pg_stat_statements show which query takes the time, and whether one call is slow or a fast query runs 500 times. Then I check pg_stat_activity for lock waits, because a blocked query has a perfectly good plan. If the query itself is slow, I run EXPLAIN (ANALYZE, BUFFERS) with the real parameter values and look for the node where the time goes, large Rows Removed by Filter, estimates far from the actual rows, and sorts that spill to disk. I ask what changed: table growth, a deploy, a missing index, stale statistics after a bulk load. Then I change one thing, such as adding an index, rewriting the query, returning fewer rows or columns, or running ANALYZE, and measure again on production-like data. In production I create the index CONCURRENTLY, and I watch write latency afterwards.",
+      "followUp": "The query is fast in psql but slow from the Go service. What could explain that?",
+      "explanation": {
+        "steps": [
+          "Find the statement that takes the time, and check how often it runs.",
+          "Rule out waiting: a blocked query isn't a badly planned query.",
+          "EXPLAIN ANALYZE shows which step is expensive, and why.",
+          "Change one thing, then measure again with realistic data."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "slow endpoint",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "pg_stat_statements",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "waiting on a lock?",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "d",
+              "label": "EXPLAIN ANALYZE",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "e",
+              "label": "index, rewrite, ANALYZE",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "measure again",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "b",
+              "label": "which query?"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "d",
+              "label": "no"
+            },
+            {
+              "from": "d",
+              "to": "e",
+              "label": "the cause"
+            },
+            {
+              "from": "e",
+              "to": "m",
+              "label": "one change"
+            },
+            {
+              "from": "m",
+              "to": "b",
+              "label": "still slow?",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Find, explain, change one thing, measure."
+        }
+      }
+    },
+    {
+      "id": "sql-n-plus-one",
+      "level": "junior",
+      "prompt": "Your Go handler loads 100 orders and then runs one query per order to get the customer. What is this problem called, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "It is the N+1 query problem: 1 query for the list plus N more",
+          "weight": 3,
+          "keywords": [
+            "n+1",
+            "n + 1",
+            "101 queries"
+          ]
+        },
+        {
+          "point": "Each query costs a network round trip, so latency adds up",
+          "weight": 2,
+          "keywords": [
+            "round trip",
+            "round-trip",
+            "network",
+            "latency"
+          ]
+        },
+        {
+          "point": "Fix with a JOIN that returns everything in one query",
+          "weight": 3,
+          "keywords": [
+            "join"
+          ]
+        },
+        {
+          "point": "Or collect the ids and run one WHERE id = ANY($1) or IN query, then map the results",
+          "weight": 2,
+          "keywords": [
+            "any($1)",
+            "any(",
+            "in (",
+            "in clause",
+            "batch",
+            "collect the ids",
+            "dataloader"
+          ]
+        }
+      ],
+      "modelAnswer": "This is the N+1 query problem: one query for the list, then one more for every row, 101 in total. Each one is fast, but every query pays a network round trip. At 1 ms each that is 100 ms of waiting, and it grows with the page size. The first fix is a JOIN:\n```sql\nSELECT o.id, o.total, c.name\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nORDER BY o.created_at DESC\nLIMIT 100;\n```\nWhen a join would repeat a lot of data, or the code is split into separate repositories, I collect the ids and run a second query, then build a map[int64]Customer in Go:\n```sql\nSELECT id, name FROM customers WHERE id = ANY(ARRAY[1, 2, 3]);\n```\nIn Go the array is a parameter, id = ANY($1). That is 2 queries whatever the page size. I notice N+1 from traces or from pg_stat_statements, where a tiny query has a huge number of calls.",
+      "followUp": "When is two queries plus a map better than one JOIN?",
+      "explanation": {
+        "steps": [
+          "Query 1 returns 100 orders.",
+          "The loop sends 100 more queries, one per order, each with its own round trip.",
+          "A JOIN brings the customer names back together with the orders.",
+          "Or send all the ids at once with ANY($1) and match them in a map."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "h",
+              "label": "Go handler",
+              "kind": "func"
+            },
+            {
+              "id": "db",
+              "label": "PostgreSQL",
+              "kind": "store"
+            }
+          ],
+          "messages": [
+            {
+              "from": "h",
+              "to": "db",
+              "label": "SELECT 100 orders"
+            },
+            {
+              "from": "h",
+              "to": "db",
+              "label": "customer of order 1",
+              "style": "dashed"
+            },
+            {
+              "from": "h",
+              "to": "db",
+              "label": "customer of order 2",
+              "style": "dashed"
+            },
+            {
+              "from": "h",
+              "to": "db",
+              "label": "... 98 more",
+              "style": "dashed"
+            },
+            {
+              "from": "h",
+              "to": "db",
+              "label": "fix: orders JOIN customers"
+            },
+            {
+              "from": "db",
+              "to": "h",
+              "label": "100 rows, 1 round trip"
+            }
+          ],
+          "caption": "101 round trips (red) against one."
+        }
+      }
+    },
+    {
+      "id": "sql-keyset-pagination",
+      "level": "mid",
+      "prompt": "Page 1 of an orders list is fast, but page 5,000 is slow. The query uses LIMIT 20 OFFSET 100000. Why, and what do you use instead?",
+      "keyPoints": [
+        {
+          "point": "OFFSET still reads and throws away all the skipped rows",
+          "weight": 3,
+          "keywords": [
+            "throws away",
+            "throw away",
+            "throws them away",
+            "throw them away",
+            "discard",
+            "reads all",
+            "still read",
+            "still has to read",
+            "scan and skip",
+            "reads and skips"
+          ]
+        },
+        {
+          "point": "Keyset (cursor) pagination: remember the last row and continue after it",
+          "weight": 3,
+          "keywords": [
+            "keyset",
+            "cursor",
+            "seek",
+            "last row",
+            "last seen"
+          ]
+        },
+        {
+          "point": "WHERE (created_at, id) < ($1, $2) with the same ORDER BY and a matching index",
+          "weight": 2,
+          "keywords": [
+            "(created_at, id)",
+            "where id <",
+            "where created_at <",
+            "where id >",
+            "where created_at >",
+            "matching index"
+          ]
+        },
+        {
+          "point": "A unique tie-breaker such as id keeps rows from being skipped or repeated; the price is no jumping to page N",
+          "weight": 2,
+          "keywords": [
+            "tie",
+            "unique",
+            "jump",
+            "skipped or repeated",
+            "duplicates"
+          ]
+        }
+      ],
+      "modelAnswer": "OFFSET 100000 doesn't jump. PostgreSQL produces the first 100,000 rows in order and throws them away, so the cost grows with the page number. I use keyset pagination: the client sends back the last row it saw, and the query continues after it.\n```sql\nCREATE INDEX orders_created_id_idx ON orders (created_at DESC, id DESC);\n\nSELECT id, total, created_at\nFROM orders\nWHERE (created_at, id) < ('2026-02-15', 4)\nORDER BY created_at DESC, id DESC\nLIMIT 20;\n```\nWith the matching index every page costs the same: one jump and 20 entries. The id is a unique tie-breaker, so rows with an equal created_at are not skipped or repeated. It is also stable when new orders arrive, whereas OFFSET shifts rows between pages. The price is that you can't jump to page 5,000, only go to the next or previous page. That is fine for APIs and infinite scroll. For a small admin table, OFFSET is still fine.",
+      "followUp": "How would you build the opaque cursor your API returns to the client?",
+      "explanation": {
+        "steps": [
+          "OFFSET 100000 walks over 100,000 rows and returns the next 20.",
+          "Keyset remembers the last row of the page: (created_at, id).",
+          "The next page asks for rows after that point, and the index jumps straight there.",
+          "id breaks ties, so no row is lost or shown twice."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "o",
+              "label": "OFFSET 100000",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "read 100,000 rows",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "r",
+              "label": "next 20 rows",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "k",
+              "label": "WHERE (created_at, id) < last",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "index jumps there",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r2",
+              "label": "next 20 rows",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "o",
+              "to": "s",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "r",
+              "label": "thrown away",
+              "style": "dashed"
+            },
+            {
+              "from": "k",
+              "to": "i",
+              "label": ""
+            },
+            {
+              "from": "i",
+              "to": "r2",
+              "label": "read 20"
+            }
+          ],
+          "caption": "OFFSET walks to the page, keyset jumps to it."
+        }
+      }
+    },
+    {
+      "id": "sql-join-algorithms",
+      "level": "senior",
+      "prompt": "What are nested loop, hash and merge joins? A query that should be fast picked a nested loop and runs for minutes. What probably went wrong?",
+      "keyPoints": [
+        {
+          "point": "Nested loop: look up the inner side for each outer row; good when the outer side is small and the inner side is indexed",
+          "weight": 3,
+          "keywords": [
+            "for each outer",
+            "for every outer",
+            "for each row",
+            "small outer",
+            "few outer",
+            "outer side is small"
+          ]
+        },
+        {
+          "point": "Hash join: build a hash table on the smaller side and probe it; good for large, unsorted equality joins",
+          "weight": 2,
+          "keywords": [
+            "build a hash",
+            "builds a hash",
+            "hash table",
+            "smaller side"
+          ]
+        },
+        {
+          "point": "Merge join: walk two sorted inputs together",
+          "weight": 1,
+          "keywords": [
+            "sorted inputs",
+            "both sorted",
+            "two sorted",
+            "sorted on the join",
+            "both inputs are sorted"
+          ]
+        },
+        {
+          "point": "The cause is a bad row estimate: the planner expected few rows and got many",
+          "weight": 3,
+          "keywords": [
+            "estimate",
+            "underestimat",
+            "misestimat",
+            "expected few"
+          ]
+        },
+        {
+          "point": "Fix the estimate: ANALYZE, extended statistics for correlated columns, or rewrite the predicate",
+          "weight": 1,
+          "keywords": [
+            "analyze",
+            "extended statistics",
+            "create statistics",
+            "rewrite"
+          ]
+        }
+      ],
+      "modelAnswer": "A nested loop runs the inner side once for each outer row. It is excellent when the outer side is small and the inner side has an index. A hash join builds a hash table on the smaller side and probes it with the other side, which suits large equality joins without a useful order. A merge join walks two inputs that are both sorted on the join key, which is good when indexes already give that order. When a nested loop runs for minutes, the usual cause is a bad row estimate: the planner expected 5 outer rows and got 500,000, so the inner scan ran 500,000 times. EXPLAIN ANALYZE shows it as estimated rows far from actual rows, and as a large loops value. I run ANALYZE first. If two columns are correlated, like city and country, the planner multiplies their selectivities and guesses too low, so I add extended statistics:\n```sql\nCREATE STATISTICS customers_city_country (dependencies)\n  ON city, country FROM customers;\nANALYZE customers;\n```\nI also check whether the inner side is missing an index. Setting enable_nestloop = off in my own session is a diagnosis, not a fix.",
+      "followUp": "Why does a hash join get much slower when work_mem is too small?",
+      "explanation": {
+        "steps": [
+          "Nested loop cost is outer rows times the cost of one inner lookup.",
+          "With 5 outer rows and an index that is almost free.",
+          "With 500,000 outer rows the inner side runs 500,000 times.",
+          "The planner chose it because it believed the 5. Fix the statistics and it picks a hash join."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "e",
+              "label": "estimate: 5 rows",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "planner",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "n",
+              "label": "nested loop",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "a",
+              "label": "actual: 500,000 rows",
+              "kind": "data",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "ANALYZE, CREATE STATISTICS",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "hash join",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "e",
+              "to": "p",
+              "label": "wrong"
+            },
+            {
+              "from": "p",
+              "to": "n",
+              "label": "chooses"
+            },
+            {
+              "from": "n",
+              "to": "a",
+              "label": "very slow",
+              "style": "dashed"
+            },
+            {
+              "from": "s",
+              "to": "p",
+              "label": "fixes estimate"
+            },
+            {
+              "from": "s",
+              "to": "h",
+              "label": "new choice"
+            }
+          ],
+          "caption": "A bad estimate leads to a bad join choice."
+        }
+      }
+    },
+    {
+      "id": "sql-mvcc-vacuum",
+      "level": "senior",
+      "prompt": "A table with constant updates keeps growing on disk and gets slower, although its row count stays the same. What is going on in PostgreSQL, and what do you do?",
+      "keyPoints": [
+        {
+          "point": "MVCC: an UPDATE writes a new row version and the old one stays as a dead tuple",
+          "weight": 4,
+          "keywords": [
+            "dead tuple",
+            "dead row",
+            "new version",
+            "old version",
+            "row version",
+            "mvcc"
+          ]
+        },
+        {
+          "point": "VACUUM (autovacuum) makes the dead space reusable; if it can't keep up you get bloat",
+          "weight": 3,
+          "keywords": [
+            "vacuum",
+            "bloat"
+          ]
+        },
+        {
+          "point": "Long-running or idle-in-transaction sessions stop vacuum from removing dead rows",
+          "weight": 2,
+          "keywords": [
+            "long-running",
+            "long running",
+            "idle in transaction",
+            "long transaction",
+            "old transaction",
+            "open transaction"
+          ]
+        },
+        {
+          "point": "Actions: tune autovacuum for that table, avoid unnecessary index updates (HOT), and repack or rebuild bloated tables",
+          "weight": 1,
+          "keywords": [
+            "autovacuum_vacuum_scale_factor",
+            "scale factor",
+            "tune autovacuum",
+            "hot",
+            "pg_repack",
+            "vacuum full",
+            "reindex"
+          ]
+        }
+      ],
+      "modelAnswer": "PostgreSQL uses MVCC: an UPDATE doesn't overwrite the row, it writes a new version and leaves the old version as a dead tuple, so that transactions that are still running can see it. VACUUM later marks that space as reusable. If dead tuples are created faster than autovacuum removes them, the table and its indexes bloat, and every scan reads more pages for the same rows. I look at n_dead_tup and last_autovacuum:\n```sql\nSELECT relname, n_live_tup, n_dead_tup, last_autovacuum\nFROM pg_stat_user_tables\nORDER BY n_dead_tup DESC;\n```\nThen I check pg_stat_activity for long-running or idle in transaction sessions, because vacuum can't remove a row version that some open transaction may still need. An abandoned replication slot does the same. For a hot table I make autovacuum run more often:\n```sql\nALTER TABLE orders SET (autovacuum_vacuum_scale_factor = 0.02);\n```\nNot indexing columns that change all the time allows HOT updates, which skip the index work. Plain VACUUM rarely gives space back to the operating system. VACUUM FULL does, but it locks the table, so on a live system people use the pg_repack extension.",
+      "followUp": "Why can one forgotten open transaction in a Go service slow down the whole database?",
+      "explanation": {
+        "steps": [
+          "UPDATE writes version 2 of the row. Version 1 stays on the page.",
+          "When no transaction needs version 1 any more, it is dead.",
+          "VACUUM frees that space for new rows.",
+          "An open transaction keeps old versions alive, vacuum skips them, and the table grows."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "u",
+              "label": "UPDATE order 7",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "v2",
+              "label": "version 2 (live)",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "v1",
+              "label": "version 1 (dead)",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "v",
+              "label": "autovacuum",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "f",
+              "label": "space reused",
+              "kind": "store",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "o",
+              "label": "open transaction",
+              "kind": "service",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "u",
+              "to": "v2",
+              "label": "writes new"
+            },
+            {
+              "from": "u",
+              "to": "v1",
+              "label": "leaves old"
+            },
+            {
+              "from": "v",
+              "to": "v1",
+              "label": "cleans"
+            },
+            {
+              "from": "v",
+              "to": "f",
+              "label": ""
+            },
+            {
+              "from": "o",
+              "to": "v",
+              "label": "blocks cleanup",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Every update leaves a dead version behind for vacuum to clean."
+        }
+      }
+    },
+    {
+      "id": "sql-acid",
+      "level": "junior",
+      "prompt": "What does ACID mean? Use a transfer of 100 from account A to account B as your example.",
+      "keyPoints": [
+        {
+          "point": "Atomicity: both updates happen or neither does",
+          "weight": 3,
+          "keywords": [
+            "all or nothing",
+            "all-or-nothing",
+            "or neither",
+            "both updates",
+            "both or none",
+            "rolled back",
+            "roll back",
+            "rollback"
+          ]
+        },
+        {
+          "point": "Consistency: constraints such as balance >= 0 hold before and after",
+          "weight": 2,
+          "keywords": [
+            "constraint",
+            "valid state",
+            "rules",
+            "balance >= 0",
+            "never negative"
+          ]
+        },
+        {
+          "point": "Isolation: concurrent transactions don't see each other's half-finished work",
+          "weight": 3,
+          "keywords": [
+            "half-finished",
+            "half finished",
+            "uncommitted",
+            "partial",
+            "concurrent",
+            "at the same time",
+            "interfere"
+          ]
+        },
+        {
+          "point": "Durability: once committed it survives a crash, thanks to the write-ahead log",
+          "weight": 2,
+          "keywords": [
+            "crash",
+            "write-ahead",
+            "wal",
+            "survive",
+            "power"
+          ]
+        }
+      ],
+      "modelAnswer": "Atomicity: it is all or nothing. If the service crashes after taking 100 from A, the database rolls back, and the money is not lost. Consistency: constraints hold before and after the transaction, for example CHECK (balance >= 0) rejects an overdraft. Isolation: concurrent transactions don't see each other's half-finished work, so nobody reads a moment when the 100 is in neither account. Durability: once COMMIT returns, the change survives a crash, because PostgreSQL has written it to the write-ahead log on disk.\n```sql\nBEGIN;\nUPDATE accounts SET balance = balance - 100 WHERE id = 1;\nUPDATE accounts SET balance = balance + 100 WHERE id = 2;\nCOMMIT;\n```\nIn Go I use db.BeginTx, run both updates on tx rather than on db, defer tx.Rollback(), which does nothing after a successful commit, and check the error from tx.Commit().",
+      "followUp": "What goes wrong if you call db.Exec instead of tx.Exec inside the transaction?",
+      "explanation": {
+        "steps": [
+          "BEGIN starts the transaction.",
+          "Take 100 from A, then add 100 to B.",
+          "If anything fails in between, ROLLBACK undoes the first update.",
+          "COMMIT makes both visible at once, and the log makes them survive a crash."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "app",
+              "label": "Go service",
+              "kind": "service"
+            },
+            {
+              "id": "db",
+              "label": "PostgreSQL",
+              "kind": "store"
+            }
+          ],
+          "messages": [
+            {
+              "from": "app",
+              "to": "db",
+              "label": "BEGIN"
+            },
+            {
+              "from": "app",
+              "to": "db",
+              "label": "A = A - 100"
+            },
+            {
+              "from": "app",
+              "to": "db",
+              "label": "B = B + 100"
+            },
+            {
+              "from": "app",
+              "to": "db",
+              "label": "COMMIT"
+            },
+            {
+              "from": "db",
+              "to": "db",
+              "label": "write log to disk"
+            },
+            {
+              "from": "db",
+              "to": "app",
+              "label": "both are saved"
+            },
+            {
+              "from": "app",
+              "to": "db",
+              "label": "error or crash: ROLLBACK",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Both updates become visible together, or not at all."
+        }
+      }
+    },
+    {
+      "id": "sql-isolation-levels",
+      "level": "mid",
+      "prompt": "Explain the transaction isolation levels and the anomalies each one prevents. Which is PostgreSQL's default, and when would you raise it?",
+      "keyPoints": [
+        {
+          "point": "Anomalies: dirty read, non-repeatable read, phantom read, serialization anomaly (write skew)",
+          "weight": 2,
+          "keywords": [
+            "dirty read",
+            "non-repeatable",
+            "nonrepeatable",
+            "phantom",
+            "write skew"
+          ]
+        },
+        {
+          "point": "Read Committed is the default: each statement sees data committed before that statement began",
+          "weight": 3,
+          "keywords": [
+            "each statement",
+            "every statement",
+            "default is read committed",
+            "read committed is the default",
+            "read committed by default",
+            "read committed, the default",
+            "default, read committed"
+          ]
+        },
+        {
+          "point": "Repeatable Read: one snapshot for the whole transaction",
+          "weight": 2,
+          "keywords": [
+            "one snapshot",
+            "same snapshot",
+            "single snapshot",
+            "snapshot"
+          ]
+        },
+        {
+          "point": "Serializable: the result is as if the transactions ran one after another",
+          "weight": 2,
+          "keywords": [
+            "one after another",
+            "as if they ran",
+            "one at a time",
+            "serial order"
+          ]
+        },
+        {
+          "point": "The stricter levels can fail with error 40001, so the application must retry",
+          "weight": 1,
+          "keywords": [
+            "retry",
+            "40001",
+            "serialization failure"
+          ]
+        }
+      ],
+      "modelAnswer": "The anomalies are: a dirty read (seeing uncommitted data), a non-repeatable read (the same row changes between two reads), a phantom read (new rows appear in a repeated query) and a serialization anomaly such as write skew. Read Committed is the default in PostgreSQL: each statement sees what was committed before that statement began, so dirty reads can't happen but the other anomalies can. Repeatable Read uses one snapshot for the whole transaction. In PostgreSQL it also prevents phantoms, but write skew is still possible. Serializable guarantees a result as if the transactions ran one after another. PostgreSQL accepts Read Uncommitted but treats it as Read Committed. I stay on the default and use row locks or atomic updates for single-row conflicts. I use Repeatable Read for reports that need several consistent queries, and Serializable when a rule spans many rows, such as at least one doctor must be on call. Both stricter levels can abort with SQLSTATE 40001, so the Go code has to retry the whole transaction.",
+      "followUp": "Two doctors both go off call at the same moment and nobody is left. Why doesn't Repeatable Read stop it?",
+      "explanation": {
+        "steps": [
+          "T1 reads the balance: 100.",
+          "T2 changes it to 50 and commits.",
+          "T1 reads again. Under Read Committed it sees 50, a non-repeatable read.",
+          "Under Repeatable Read T1 keeps its first snapshot and still sees 100."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "t1",
+              "label": "transaction 1",
+              "kind": "service"
+            },
+            {
+              "id": "db",
+              "label": "balance",
+              "kind": "store"
+            },
+            {
+              "id": "t2",
+              "label": "transaction 2",
+              "kind": "service"
+            }
+          ],
+          "messages": [
+            {
+              "from": "t1",
+              "to": "db",
+              "label": "read: 100"
+            },
+            {
+              "from": "t2",
+              "to": "db",
+              "label": "set 50, COMMIT"
+            },
+            {
+              "from": "t1",
+              "to": "db",
+              "label": "read again"
+            },
+            {
+              "from": "db",
+              "to": "t1",
+              "label": "Read Committed: 50",
+              "style": "dashed"
+            },
+            {
+              "from": "db",
+              "to": "t1",
+              "label": "Repeatable Read: 100"
+            }
+          ],
+          "caption": "The same second read gives a different answer at each level."
+        }
+      }
+    },
+    {
+      "id": "sql-lost-update",
+      "level": "mid",
+      "prompt": "Two requests each read a stock of 10, subtract 1 in Go and write 9. Two items were sold, but the stock says 9. What is this, and how do you prevent it?",
+      "keyPoints": [
+        {
+          "point": "It is a lost update, caused by read-modify-write without a lock",
+          "weight": 3,
+          "keywords": [
+            "lost update",
+            "read-modify-write",
+            "race"
+          ]
+        },
+        {
+          "point": "Atomic update in SQL: SET stock = stock - 1 WHERE id = $1 AND stock > 0, then check the affected rows",
+          "weight": 4,
+          "keywords": [
+            "stock = stock - 1",
+            "stock - 1",
+            "atomic update",
+            "single update",
+            "in one statement"
+          ]
+        },
+        {
+          "point": "Pessimistic: SELECT ... FOR UPDATE locks the row until commit",
+          "weight": 2,
+          "keywords": [
+            "for update",
+            "pessimistic"
+          ]
+        },
+        {
+          "point": "Optimistic: a version column in the WHERE clause, retry when no row was updated",
+          "weight": 1,
+          "keywords": [
+            "version",
+            "optimistic"
+          ]
+        }
+      ],
+      "modelAnswer": "It is a lost update: both requests did read-modify-write on the same old value, and the second write overwrote the first. The simplest fix is to let the database do the arithmetic in one atomic statement:\n```sql\nUPDATE products\nSET stock = stock - 1\nWHERE id = 1 AND stock > 0\nRETURNING stock;\n```\nThe second update waits for the first one's row lock and then works on the new value. If no row comes back, the item is sold out. When Go has to make a decision in between, I lock the row first:\n```sql\nBEGIN;\nSELECT stock FROM products WHERE id = 1 FOR UPDATE;\n-- decide in Go, then:\nUPDATE products SET stock = 8 WHERE id = 1;\nCOMMIT;\n```\nFor long edits, like a form that is open in a browser, I use optimistic locking: UPDATE ... SET version = version + 1 WHERE id = $1 AND version = $2, and if it updates 0 rows, somebody else got there first, so I reload and retry. A Go mutex doesn't help once there are two instances of the service.",
+      "followUp": "When would you choose optimistic locking over FOR UPDATE?",
+      "explanation": {
+        "steps": [
+          "Both requests read 10.",
+          "Each calculates 9 and writes 9. One sale disappears.",
+          "UPDATE ... SET stock = stock - 1 reads and writes under one row lock.",
+          "The second request waits, sees 9 and writes 8."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "a",
+              "label": "request A",
+              "kind": "service"
+            },
+            {
+              "id": "db",
+              "label": "stock",
+              "kind": "store"
+            },
+            {
+              "id": "b",
+              "label": "request B",
+              "kind": "service"
+            }
+          ],
+          "messages": [
+            {
+              "from": "a",
+              "to": "db",
+              "label": "read 10"
+            },
+            {
+              "from": "b",
+              "to": "db",
+              "label": "read 10"
+            },
+            {
+              "from": "a",
+              "to": "db",
+              "label": "write 9"
+            },
+            {
+              "from": "b",
+              "to": "db",
+              "label": "write 9 (A is lost)",
+              "style": "dashed"
+            },
+            {
+              "from": "a",
+              "to": "db",
+              "label": "fix: stock = stock - 1"
+            },
+            {
+              "from": "b",
+              "to": "db",
+              "label": "waits, then stock - 1"
+            }
+          ],
+          "caption": "Read, calculate, write loses updates. One atomic UPDATE doesn't."
+        }
+      }
+    },
+    {
+      "id": "sql-deadlock",
+      "level": "mid",
+      "prompt": "Your logs show: ERROR: deadlock detected. What is a deadlock in PostgreSQL, what does the database do about it, and how do you prevent it?",
+      "keyPoints": [
+        {
+          "point": "Two transactions each hold a lock that the other one is waiting for",
+          "weight": 3,
+          "keywords": [
+            "each other",
+            "the other",
+            "waiting for",
+            "circular",
+            "cycle"
+          ]
+        },
+        {
+          "point": "PostgreSQL detects it after deadlock_timeout (1 second by default) and aborts one transaction",
+          "weight": 2,
+          "keywords": [
+            "abort",
+            "kills one",
+            "cancels one",
+            "deadlock_timeout",
+            "victim",
+            "rolls back one"
+          ]
+        },
+        {
+          "point": "Always lock rows in the same order, for example sorted by id",
+          "weight": 3,
+          "keywords": [
+            "same order",
+            "consistent order",
+            "sorted by id",
+            "order by id",
+            "sort the ids",
+            "lowest id first"
+          ]
+        },
+        {
+          "point": "Keep transactions short and retry on SQLSTATE 40P01",
+          "weight": 2,
+          "keywords": [
+            "retry",
+            "40p01",
+            "short"
+          ]
+        }
+      ],
+      "modelAnswer": "A deadlock is a cycle: transaction 1 holds row A and waits for row B, while transaction 2 holds row B and is waiting for row A. Neither can continue. After deadlock_timeout, 1 second by default, PostgreSQL looks for a cycle and aborts one of them with SQLSTATE 40P01. The other one continues. To prevent it I always take locks in the same order, for example by sorting the account ids before a transfer:\n```sql\nBEGIN;\nSELECT id, balance\nFROM accounts\nWHERE id IN (2, 1)\nORDER BY id\nFOR UPDATE;\nUPDATE accounts SET balance = balance - 100 WHERE id = 2;\nUPDATE accounts SET balance = balance + 100 WHERE id = 1;\nCOMMIT;\n```\nI also keep transactions short, never make an HTTP call inside one, and update batches in id order. Deadlocks can still happen, so the Go code retries the whole transaction a few times on 40P01, with a little random delay. The PostgreSQL log shows both statements, which tells me which two code paths disagree on the order.",
+      "followUp": "How is a deadlock different from a query that is simply waiting a long time for a lock?",
+      "explanation": {
+        "steps": [
+          "T1 locks account 1. T2 locks account 2.",
+          "T1 wants account 2 and waits. T2 wants account 1 and waits.",
+          "Nobody can move, so PostgreSQL aborts one of them.",
+          "If both lock account 1 first, the second one just waits its turn and no cycle can form."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "t1",
+              "label": "transaction 1",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "account 2",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "t2",
+              "label": "transaction 2",
+              "kind": "service",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "account 1",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "o",
+              "label": "fix: both lock account 1 first",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "k",
+              "label": "the second one just waits",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "t1",
+              "to": "b",
+              "label": "waits for",
+              "style": "dashed"
+            },
+            {
+              "from": "b",
+              "to": "t2",
+              "label": "held by"
+            },
+            {
+              "from": "t2",
+              "to": "a",
+              "label": "waits for",
+              "style": "dashed"
+            },
+            {
+              "from": "a",
+              "to": "t1",
+              "label": "held by"
+            },
+            {
+              "from": "o",
+              "to": "k",
+              "label": "no cycle"
+            }
+          ],
+          "caption": "Follow the arrows: they form a cycle, so nobody can move."
+        }
+      }
+    },
+    {
+      "id": "sql-skip-locked-queue",
+      "level": "senior",
+      "prompt": "You need a simple job queue in PostgreSQL with several Go workers. How do the workers take jobs without doing the same one twice or blocking each other?",
+      "keyPoints": [
+        {
+          "point": "SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1 takes the next free job",
+          "weight": 4,
+          "keywords": [
+            "skip locked"
+          ]
+        },
+        {
+          "point": "The row lock stops two workers from taking the same job; SKIP LOCKED means they don't wait",
+          "weight": 2,
+          "keywords": [
+            "row lock",
+            "don't wait",
+            "without waiting",
+            "doesn't wait",
+            "do not wait",
+            "never wait"
+          ]
+        },
+        {
+          "point": "Mark the job as running with a timestamp or lease, so a crashed worker's job is picked up again",
+          "weight": 2,
+          "keywords": [
+            "lease",
+            "crash",
+            "timeout",
+            "heartbeat",
+            "stuck",
+            "locked_at",
+            "started_at",
+            "picked up again"
+          ]
+        },
+        {
+          "point": "Delivery is at least once, so handlers must be idempotent, with limited retries",
+          "weight": 1,
+          "keywords": [
+            "idempotent",
+            "at least once",
+            "at-least-once"
+          ]
+        },
+        {
+          "point": "Partial index on the pending jobs",
+          "weight": 1,
+          "keywords": [
+            "partial index",
+            "index on"
+          ]
+        }
+      ],
+      "modelAnswer": "Each worker claims a job in one short statement:\n```sql\nUPDATE jobs\nSET status = 'running', started_at = now(), attempts = attempts + 1\nWHERE id = (\n  SELECT id\n  FROM jobs\n  WHERE status = 'pending'\n  ORDER BY created_at\n  FOR UPDATE SKIP LOCKED\n  LIMIT 1\n)\nRETURNING id, payload;\n```\nFOR UPDATE takes a row lock, so two workers can't claim the same job. SKIP LOCKED makes a worker pass over rows that others have locked, so workers never wait for each other. The claim commits straight away and the work happens outside the transaction, so I don't hold a transaction open during a slow job. If a worker crashes, its job stays in running, so a sweeper puts jobs back to pending when started_at is older than a lease, and after N attempts marks them failed. That makes it at least once delivery, so the handler must be idempotent. I add a partial index on (created_at) WHERE status = 'pending', and can use LISTEN/NOTIFY to avoid constant polling. This is fine for a moderate load. For very high throughput or many consumers I'd move to a real broker.",
+      "followUp": "What are the trade-offs against Kafka or RabbitMQ, and when is the database queue the better choice?",
+      "explanation": {
+        "steps": [
+          "Worker 1 locks job 1 and marks it running.",
+          "Worker 2 runs the same query. Job 1 is locked, so it is skipped, and worker 2 gets job 2.",
+          "Without SKIP LOCKED, worker 2 would wait for worker 1.",
+          "If a worker dies, its lease expires and the job goes back to pending."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "w1",
+              "label": "worker 1",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker 2",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "j1",
+              "label": "job 1 (locked)",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "j2",
+              "label": "job 2",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "j3",
+              "label": "job 3",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "l",
+              "label": "lease expired: pending again",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            }
+          ],
+          "edges": [
+            {
+              "from": "w1",
+              "to": "j1",
+              "label": "claims"
+            },
+            {
+              "from": "w2",
+              "to": "j1",
+              "label": "skip",
+              "style": "dashed"
+            },
+            {
+              "from": "w2",
+              "to": "j2",
+              "label": "claims"
+            },
+            {
+              "from": "j1",
+              "to": "l",
+              "label": "crash",
+              "style": "dashed"
+            }
+          ],
+          "caption": "SKIP LOCKED hands every worker a different job."
+        }
+      }
+    },
+    {
+      "id": "sql-upsert",
+      "level": "mid",
+      "prompt": "A webhook can deliver the same event twice. How do you insert it only once in PostgreSQL, and how do you write an insert-or-update?",
+      "keyPoints": [
+        {
+          "point": "A UNIQUE constraint on the event id is what guarantees one row",
+          "weight": 4,
+          "keywords": [
+            "unique",
+            "primary key"
+          ]
+        },
+        {
+          "point": "INSERT ... ON CONFLICT DO NOTHING ignores the repeat",
+          "weight": 3,
+          "keywords": [
+            "do nothing"
+          ]
+        },
+        {
+          "point": "ON CONFLICT (key) DO UPDATE SET col = EXCLUDED.col is the upsert",
+          "weight": 2,
+          "keywords": [
+            "do update",
+            "excluded"
+          ]
+        },
+        {
+          "point": "SELECT first and then INSERT has a race between two requests",
+          "weight": 1,
+          "keywords": [
+            "race",
+            "both see",
+            "between the select",
+            "at the same time"
+          ]
+        }
+      ],
+      "modelAnswer": "The guarantee comes from a UNIQUE constraint (or primary key) on the event id. Checking with a SELECT first has a race: two deliveries at the same time both see nothing and both insert. With the constraint in place, ON CONFLICT handles the repeat:\n```sql\nINSERT INTO webhook_events (event_id, payload)\nVALUES ('evt_1', '{\"total\": 50}')\nON CONFLICT (event_id) DO NOTHING\nRETURNING event_id;\n```\nIf a row comes back, it is new and I process it in the same transaction. If nothing comes back, I have seen it before and just answer 200. For insert-or-update I use DO UPDATE, where EXCLUDED is the row I tried to insert:\n```sql\nINSERT INTO daily_stats (day, visits)\nVALUES ('2026-03-01', 1)\nON CONFLICT (day)\nDO UPDATE SET visits = daily_stats.visits + EXCLUDED.visits\nRETURNING day, visits;\n```\nBoth statements are atomic, so they are safe with many concurrent requests.",
+      "followUp": "Why is it important that recording the event and doing the work happen in the same transaction?",
+      "explanation": {
+        "steps": [
+          "The first delivery inserts evt_1, a row comes back, and you process it.",
+          "The second delivery hits the UNIQUE constraint.",
+          "ON CONFLICT DO NOTHING turns the error into zero rows returned.",
+          "Zero rows means it was already handled, so answer 200 and stop."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "w",
+              "label": "webhook sender",
+              "kind": "service"
+            },
+            {
+              "id": "g",
+              "label": "Go handler",
+              "kind": "func"
+            },
+            {
+              "id": "db",
+              "label": "webhook_events",
+              "kind": "store"
+            }
+          ],
+          "messages": [
+            {
+              "from": "w",
+              "to": "g",
+              "label": "evt_1"
+            },
+            {
+              "from": "g",
+              "to": "db",
+              "label": "INSERT evt_1"
+            },
+            {
+              "from": "db",
+              "to": "g",
+              "label": "1 row: process it"
+            },
+            {
+              "from": "w",
+              "to": "g",
+              "label": "evt_1 again"
+            },
+            {
+              "from": "g",
+              "to": "db",
+              "label": "INSERT evt_1"
+            },
+            {
+              "from": "db",
+              "to": "g",
+              "label": "0 rows: already done",
+              "style": "dashed"
+            },
+            {
+              "from": "g",
+              "to": "w",
+              "label": "200 OK"
+            }
+          ],
+          "caption": "The unique key makes the second delivery harmless."
+        }
+      }
+    },
+    {
+      "id": "sql-normal-forms",
+      "level": "junior",
+      "prompt": "Explain first, second and third normal form using one table: orders(order_id, product_id, product_name, customer_id, customer_city, phones, qty), with primary key (order_id, product_id).",
+      "keyPoints": [
+        {
+          "point": "1NF: atomic values, no lists in a column (phones)",
+          "weight": 3,
+          "keywords": [
+            "atomic",
+            "no lists",
+            "one value per",
+            "single value",
+            "list in one column",
+            "repeating group"
+          ]
+        },
+        {
+          "point": "2NF: every non-key column depends on the whole key; product_name depends only on product_id",
+          "weight": 3,
+          "keywords": [
+            "whole key",
+            "part of the key",
+            "partial dependency",
+            "depends only on product_id",
+            "full key",
+            "entire key"
+          ]
+        },
+        {
+          "point": "3NF: no non-key column depends on another non-key column; customer_city depends on customer_id",
+          "weight": 3,
+          "keywords": [
+            "transitive",
+            "another non-key",
+            "non-key column",
+            "depends on customer_id"
+          ]
+        },
+        {
+          "point": "The goal is to store each fact once and avoid update, insert and delete anomalies",
+          "weight": 1,
+          "keywords": [
+            "anomal",
+            "each fact once",
+            "stored once",
+            "redundan",
+            "duplicate data",
+            "one place"
+          ]
+        }
+      ],
+      "modelAnswer": "The goal is to store each fact once, so an update can't leave two copies that disagree. 1NF: every column holds one atomic value. A list in phones breaks it, so phones move to customer_phones(customer_id, phone). 2NF: every non-key column must depend on the whole key. product_name depends only on product_id, which is part of the key, so it moves to products. 3NF: no non-key column may depend on another non-key column. customer_city depends on customer_id, which is a transitive dependency, so it moves to customers. The result is customers(id, city), customer_phones(customer_id, phone), products(id, name), orders(id, customer_id) and order_items(order_id, product_id, qty). A short way to remember it: every column depends on the key, the whole key, and nothing but the key.",
+      "followUp": "The price of a product changes. Should order_items store the price at the time of the order, and does that break normalization?",
+      "explanation": {
+        "steps": [
+          "phones holds a list, so move it to its own table (1NF).",
+          "product_name needs only half of the key, so move it to products (2NF).",
+          "customer_city follows customer_id, not the order, so move it to customers (3NF).",
+          "What stays in order_items depends on the full key: qty."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "w",
+              "label": "one wide table",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "customer_phones",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "pr",
+              "label": "products (id, name)",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "customers (id, city)",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "n1",
+              "label": "1NF: no lists",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "n2",
+              "label": "2NF: the whole key",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "n3",
+              "label": "3NF: only the key",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "w",
+              "to": "n1",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "n2",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "n3",
+              "label": ""
+            },
+            {
+              "from": "n1",
+              "to": "p",
+              "label": "phones"
+            },
+            {
+              "from": "n2",
+              "to": "pr",
+              "label": "name"
+            },
+            {
+              "from": "n3",
+              "to": "c",
+              "label": "city"
+            }
+          ],
+          "caption": "Each normal form moves one kind of repeated fact into its own table."
+        }
+      }
+    },
+    {
+      "id": "sql-many-to-many",
+      "level": "junior",
+      "prompt": "Design tables for students and courses, where a student can take many courses and a course has many students. Include keys and constraints.",
+      "keyPoints": [
+        {
+          "point": "A junction table (enrollments) between students and courses",
+          "weight": 4,
+          "keywords": [
+            "junction",
+            "join table",
+            "enrollment",
+            "linking table",
+            "bridge table",
+            "student_courses",
+            "third table"
+          ]
+        },
+        {
+          "point": "Foreign keys to both tables",
+          "weight": 2,
+          "keywords": [
+            "foreign key",
+            "references"
+          ]
+        },
+        {
+          "point": "Composite primary key or UNIQUE (student_id, course_id), so nobody enrols twice",
+          "weight": 3,
+          "keywords": [
+            "primary key (student_id, course_id)",
+            "composite primary key",
+            "composite key",
+            "unique (student_id",
+            "unique constraint",
+            "unique(student_id"
+          ]
+        },
+        {
+          "point": "An index that starts with course_id for lookups from the other direction",
+          "weight": 1,
+          "keywords": [
+            "course_id, student_id",
+            "index on course_id",
+            "index on (course_id",
+            "other direction"
+          ]
+        }
+      ],
+      "modelAnswer": "A many-to-many relationship needs a third table, a junction table:\n```sql\nCREATE TABLE students (\n  id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  name text NOT NULL\n);\nCREATE TABLE courses (\n  id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  title text NOT NULL UNIQUE\n);\nCREATE TABLE enrollments (\n  student_id  bigint NOT NULL REFERENCES students (id) ON DELETE CASCADE,\n  course_id   bigint NOT NULL REFERENCES courses (id),\n  enrolled_at timestamptz NOT NULL DEFAULT now(),\n  PRIMARY KEY (student_id, course_id)\n);\nCREATE INDEX enrollments_course_idx ON enrollments (course_id, student_id);\n```\nThe composite primary key stops a student from enrolling twice in the same course, and its index answers which courses does this student take. The second index answers the other direction, which students are in this course. Facts about the relationship itself, like the grade or the enrolment date, belong in the junction table. The foreign keys stop rows that point to a student or course that doesn't exist.",
+      "followUp": "A student may repeat a course in another term. What changes?",
+      "explanation": {
+        "steps": [
+          "A student row can't hold a list of courses, and a course row can't hold a list of students.",
+          "So each pair (student, course) becomes one row in a third table.",
+          "Foreign keys make sure that both ends exist.",
+          "The primary key on the pair blocks duplicates."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s",
+              "label": "students: Asha, Ravi",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "e1",
+              "label": "(Asha, Go)",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "e2",
+              "label": "(Asha, SQL)",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "e3",
+              "label": "(Ravi, SQL)",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "s2",
+              "label": "Ravi",
+              "kind": "store",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "c",
+              "label": "courses: Go",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "c2",
+              "label": "courses: SQL",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "s",
+              "to": "e1",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "e2",
+              "label": ""
+            },
+            {
+              "from": "s2",
+              "to": "e3",
+              "label": ""
+            },
+            {
+              "from": "e1",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "e2",
+              "to": "c2",
+              "label": ""
+            },
+            {
+              "from": "e3",
+              "to": "c2",
+              "label": ""
+            }
+          ],
+          "caption": "Every enrolment is one row in the junction table."
+        }
+      }
+    },
+    {
+      "id": "sql-denormalize",
+      "level": "mid",
+      "prompt": "When would you denormalize a schema on purpose? Give an example, and explain how you keep the copies correct.",
+      "keyPoints": [
+        {
+          "point": "Start normalized; denormalize only for a measured read problem",
+          "weight": 3,
+          "keywords": [
+            "normalized first",
+            "start normalized",
+            "start with a normalized",
+            "measure",
+            "proven",
+            "read-heavy",
+            "read heavy",
+            "reads far outnumber"
+          ]
+        },
+        {
+          "point": "Example: a stored count or total, a copied column that avoids a join, or a materialized view",
+          "weight": 3,
+          "keywords": [
+            "counter",
+            "count",
+            "materialized view",
+            "summary table",
+            "cached total",
+            "copied column"
+          ]
+        },
+        {
+          "point": "The cost: more work on writes, and copies that can drift apart",
+          "weight": 2,
+          "keywords": [
+            "drift",
+            "out of sync",
+            "inconsisten",
+            "stale",
+            "extra write",
+            "slower write",
+            "disagree"
+          ]
+        },
+        {
+          "point": "Keep it correct: same transaction, trigger, scheduled refresh, and a job that recalculates",
+          "weight": 2,
+          "keywords": [
+            "same transaction",
+            "trigger",
+            "refresh",
+            "recalculat",
+            "reconcil",
+            "outbox"
+          ]
+        }
+      ],
+      "modelAnswer": "I start normalized, and denormalize only when I've measured a read problem that an index or a better query can't solve, usually on read-heavy data. An example: a post page shows the number of comments, and counting them on every view is too slow, so I store comment_count on posts. The cost is that each write does more work, and the copy can drift from the truth. I keep it correct by updating both in the same transaction:\n```sql\nBEGIN;\nINSERT INTO comments (post_id, body) VALUES (1, 'Nice post');\nUPDATE posts SET comment_count = comment_count + 1 WHERE id = 1;\nCOMMIT;\n```\nI also run a periodic job that recalculates the counts and reports differences. For reports that may be a few minutes old, a materialized view is simpler, because the database owns the copy:\n```sql\nCREATE MATERIALIZED VIEW sales_by_country AS\nSELECT c.country, SUM(o.total) AS revenue\nFROM orders o JOIN customers c ON c.id = o.customer_id\nGROUP BY c.country;\n\nCREATE UNIQUE INDEX ON sales_by_country (country);\nREFRESH MATERIALIZED VIEW CONCURRENTLY sales_by_country;\n```\nStoring the price on an order line is a different case. It isn't a redundant copy, it is a historical fact: the price at the time of the sale.",
+      "followUp": "A very popular post gets 1,000 comments a minute. What happens to the comment_count row, and what would you do?",
+      "explanation": {
+        "steps": [
+          "Normalized: count the comments on every page view. Always right, sometimes slow.",
+          "Denormalized: read comment_count from the post. Fast, but now it is a copy.",
+          "Every insert must update the copy, in the same transaction.",
+          "A regular check recalculates the true count and repairs any drift."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "w",
+              "label": "new comment",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "t",
+              "label": "one transaction",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "comments",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "posts.comment_count",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "page view",
+              "kind": "service",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "j",
+              "label": "nightly recount",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "w",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "t",
+              "to": "c",
+              "label": "INSERT"
+            },
+            {
+              "from": "t",
+              "to": "p",
+              "label": "+1"
+            },
+            {
+              "from": "r",
+              "to": "p",
+              "label": "fast read"
+            },
+            {
+              "from": "j",
+              "to": "p",
+              "label": "repair drift",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Write both in one transaction, read the copy, check it regularly."
+        }
+      }
+    }
+  ]
+}

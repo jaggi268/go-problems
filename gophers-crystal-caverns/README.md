@@ -14,7 +14,7 @@ Open <http://127.0.0.1:8080>. Press Ctrl+C in the terminal to stop the server. T
 
 ## Mock interview game
 
-`go run .` also serves a Go interview simulator at <http://127.0.0.1:8080/interview.html> (or use **Mock interview** on the mission board). Mira plays the interviewer and asks questions from a bank of 125, tagged junior, mid or senior:
+`go run .` also serves a Go backend interview simulator at <http://127.0.0.1:8080/interview.html> (or use **Mock interview** on the mission board). Mira plays the interviewer and asks questions from a bank of 206, tagged junior, mid or senior:
 
 | Topic | Questions | Covers |
 | --- | --- | --- |
@@ -29,11 +29,13 @@ Open <http://127.0.0.1:8080>. Press Ctrl+C in the terminal to stop the server. T
 | Project structure | 5 | internal/, modules, config, layout, import cycles |
 | Design patterns | 24 | Two problems each for functional options, builder, factory, singleton, strategy, decorator/middleware, adapter, observer, circuit breaker, pipeline, fan-in/fan-out and worker pool |
 | System design | 10 | Rate limiter, job queue, URL shortener, crawler, cache, chat, idempotent payments, production service, leaderboard, large file processing |
+| SQL and PostgreSQL | 36 | Joins, aggregation and window functions, indexing and EXPLAIN, query tuning, transactions, isolation and locking, normalization and schema design |
+| Data structures and algorithms | 45 | Arrays and strings, hashing, two pointers, sliding window, stacks and queues, linked lists, trees, heaps, binary search, dynamic programming, graphs |
 
 ### How to play
 
 1. Enter your name, tick the topics and levels you want (none ticked means all), and choose how many questions.
-2. Type each answer the way you would say it in an interview, then press **Submit answer** (Ctrl+Enter also works). If you're stuck, press **I don't know, explain it**, or just type "I don't know".
+2. Type each answer the way you would say it in an interview, then press **Submit answer** (Ctrl+Enter also works). If you're stuck, press **I don't know, explain it**, or just type "I don't know". For SQL and algorithm questions you can describe the approach and its cost in words; a query or Go code is welcome too.
 3. The evaluator grades every answer out of 10 and shows what was good, what was missing, a model answer and a follow-up question to think about. Your running score is in the top bar.
 4. When you score below 5 or say you don't know, Mira opens **Let's break it down**: a diagram of the problem (goroutines, channels, data, services and how they connect) and a step-by-step walkthrough. With the local model running, a short coach's note explains what your answer specifically missed. On better answers the same explanation is one click away.
 5. At the end you get a report: overall percentage and level (Keep practicing, Getting there, Strong mid-level, Senior-ready), an average per topic, what to study next, and which skill reference files to review.
@@ -117,9 +119,10 @@ Questions live in JSON files under `internal/interview/questions/`, one file per
 
 - `level` is `junior`, `mid` or `senior`.
 - The rubric counts a key point as covered when the answer contains one of its keywords at the start of a word (so `synchron` matches "synchronizes"). `weight` defaults to 1.
+- `prompt` and `modelAnswer` can hold fenced code blocks (three backticks plus `go`, `sql` or `text`, with `\n` for line breaks). The page shows them in a monospace box.
 - A `flow` diagram places nodes on a grid with `col` and `row` (0 to 7) and draws arrows between them. A `sequence` diagram uses `actors` (columns) and `messages` (arrows top to bottom, `from` and `to` can be the same actor). Node kinds are `goroutine`, `channel`, `data`, `func`, `store` and `service`; `"style": "dashed"` draws a red dashed arrow for cancellation, failures or the path to avoid.
 
-The server checks every file when it starts and refuses to run with a clear message (file, question and problem) if something is wrong. To edit without rebuilding, copy the folder, edit it, and start with `INTERVIEW_QUESTIONS_DIR=path/to/folder go run .`. `go test ./internal/interview` also checks that every model answer scores at least 7/10 against its own key points and that every question has a diagram and at least 3 steps.
+The server checks every file when it starts and refuses to run with a clear message (file, question and problem) if something is wrong. To edit without rebuilding, copy the folder, edit it, and start with `INTERVIEW_QUESTIONS_DIR=path/to/folder go run .`. `go test ./internal/interview` also checks that every model answer scores at least 7/10 against its own key points and that every question has a diagram and at least 3 steps, and that every Go code block parses.
 
 ## Campaign coverage
 
