@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"archive-rescue-go-ops/internal/interview"
+	"archive-rescue-go-ops/internal/voice"
 )
 
 //go:embed index.html interview.html internal/workerpool/*.go
@@ -46,9 +48,36 @@ func loadBank() (*interview.Bank, error) {
 	return interview.DefaultBank()
 }
 
-func newHandler(bank *interview.Bank, ev interview.Evaluator) http.Handler {
+// listenAddr is the loopback address to serve on. PORT overrides the default
+// 8080 for machines where another program already uses it.
+func listenAddr() string {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	return net.JoinHostPort("127.0.0.1", port)
+}
+
+// openVoice loads Mira's natural voice from INTERVIEW_VOICE_DIR or the default
+// folder. It returns nil when the voice isn't installed, and the page then
+// uses the browser's voice.
+func openVoice() *voice.Speaker {
+	dir := os.Getenv("INTERVIEW_VOICE_DIR")
+	if dir == "" {
+		dir = voice.DefaultDir()
+	}
+	speaker, err := voice.Open(dir)
+	if err != nil {
+		log.Printf("natural voice is off: %v", err)
+		return nil
+	}
+	return speaker
+}
+
+func newHandler(bank *interview.Bank, ev interview.Evaluator, speaker *voice.Speaker) http.Handler {
 	mux := http.NewServeMux()
 	interview.NewServer(bank, interview.NewStore(2*time.Hour, 500), ev).Register(mux)
+	speaker.Register(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -66,9 +95,10 @@ func main() {
 		log.Fatalf("load interview questions: %v", err)
 	}
 	evaluator := newEvaluator()
+	addr := listenAddr()
 	server := &http.Server{
-		Addr:              "127.0.0.1:8080",
-		Handler:           newHandler(bank, evaluator),
+		Addr:              addr,
+		Handler:           newHandler(bank, evaluator, openVoice()),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serverErrors := make(chan error, 1)
@@ -76,8 +106,8 @@ func main() {
 		serverErrors <- server.ListenAndServe()
 	}()
 
-	log.Println("Archive Rescue: Go Ops is ready at http://127.0.0.1:8080")
-	log.Printf("Interview game at http://127.0.0.1:8080/interview.html (%d questions, grader: %s)", len(bank.Questions), evaluator.Name())
+	log.Printf("Archive Rescue: Go Ops is ready at http://%s", addr)
+	log.Printf("Interview game at http://%s/interview.html (%d questions, grader: %s)", addr, len(bank.Questions), evaluator.Name())
 	select {
 	case err := <-serverErrors:
 		if !errors.Is(err, http.ErrServerClosed) {

@@ -80,6 +80,7 @@
     .tip strong{color:var(--gold)}
     .legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:.78rem;margin:2px 4px}
     .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
+    .btn.live{border-color:var(--red);color:var(--red)}
     [hidden]{display:none!important}
     @media (max-width:640px){.cols{grid-template-columns:1fr}.tscore{grid-template-columns:1fr 1fr 40px}.grade{grid-template-columns:1fr}}
   </style>
@@ -91,13 +92,14 @@
     <div class="row" style="margin:0">
       <span class="pill" id="grader">Grader <strong>checking...</strong></span>
       <span class="pill" id="scorepill" hidden>Score <strong id="scoreval">0/0</strong></span>
+      <button class="pill" id="voicetoggle" type="button">Mira's voice: on</button>
       <a class="pill" href="/">Back to Archive Rescue</a>
     </div>
   </header>
 
   <section id="setup">
     <h1>Mock Go interview</h1>
-    <p class="lead">Mira plays the interviewer and asks questions from a bank of <span id="qtotal">200+</span>: Go Tour basics, worker pools and concurrency, the pitfalls a developer with a few years of Go runs into, design patterns, system design, SQL with PostgreSQL, and data structures and algorithms. Type your answer the way you'd say it out loud. An evaluator grades each one, and when you're stuck it draws the problem and walks you through it step by step.</p>
+    <p class="lead">Mira plays the interviewer and asks questions from a bank of <span id="qtotal">200+</span>: Go Tour basics, worker pools and concurrency, the pitfalls a developer with a few years of Go runs into, design patterns, system design, SQL with PostgreSQL, and data structures and algorithms. Mira reads each question aloud, and you can speak your answer or type it. An evaluator grades each one, and when you're stuck it draws the problem and walks you through it step by step.</p>
     <div class="card">
       <h2>Set up your interview</h2>
       <label class="field" for="player">Your name</label>
@@ -121,8 +123,14 @@
         <div class="avatar" aria-hidden="true">M</div>
         <div class="bubble"><small>Mira, your interviewer</small><div class="prompt" id="prompt"></div></div>
       </div>
+      <div class="row"><button class="btn ghost" id="repeat" type="button">🔊 Repeat question</button><span class="by" id="voicestatus" aria-live="off"></span></div>
       <label class="field" for="answer">Your answer</label>
       <textarea id="answer" maxlength="6000" placeholder="Explain your reasoning, name the tools you'd use, and mention trade-offs. For SQL and coding questions, describe the approach and its cost; a query or Go code is welcome too."></textarea>
+      <div class="row">
+        <button class="btn ghost" id="mic" type="button" aria-pressed="false">🎤 Speak your answer</button>
+        <span class="by" id="micstatus" aria-live="off"></span>
+      </div>
+      <p class="by" id="micnotice">The mic uses your browser's speech recognition, which may send your audio to the browser's maker (for example Google or Microsoft). Type instead to keep everything on this computer.</p>
       <div class="row">
         <button class="btn" id="submit">Submit answer</button>
         <button class="btn ghost" id="skip">I don't know, explain it</button>
@@ -174,12 +182,170 @@
     </div>
   </section>
 
-  <p class="footer">Answers are graded on this machine: by a local open-source model through Ollama when it's running, otherwise by the built-in rubric. Nothing is sent to the internet.</p>
+  <p class="footer">Answers are graded on this machine: by a local open-source model through Ollama when it's running, otherwise by the built-in rubric. Typed answers never leave this computer. If you use the mic, your browser may send the audio to its speech service.</p>
 </main>
 <script>
 const $ = s => document.querySelector(s);
 const KEY = "go-interview-session";
 let session = null;
+
+// --- Voice: Mira uses the server's natural voice, or an installed browser voice without it; the mic uses the browser's speech recognition. ---
+const VOICE_KEY = "go-interview-voice";
+const synth = window.speechSynthesis;
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let voiceOn = localStorage.getItem(VOICE_KEY) !== "off";
+let naturalVoice = false; // the server has the Kokoro voice
+let speech = null;      // AbortController of what Mira is saying now
+const player = new Audio();
+let utterance = null;   // kept referenced so the browser doesn't drop its events
+let recognizer = null;  // non-null while the mic is on
+let interim = "";       // words heard but not finalized yet
+
+// Only installed voices are used: online ones would send the text to a server.
+function miraVoice() {
+  const local = synth ? synth.getVoices().filter(v => v.localService && /^en\b/i.test(v.lang)) : [];
+  return local.find(v => /zira|heera|hazel|susan|samantha/i.test(v.name)) || local[0] || null;
+}
+function updateVoiceButtons() {
+  const ready = naturalVoice || !!miraVoice();
+  $("#voicetoggle").textContent = !ready ? "Mira's voice: unavailable" : voiceOn ? "Mira's voice: on" : "Mira's voice: off";
+  $("#voicetoggle").disabled = !ready;
+  $("#voicetoggle").setAttribute("aria-pressed", String(ready && voiceOn));
+  $("#repeat").hidden = !ready;
+}
+function stopSpeaking() {
+  if (speech) speech.abort();
+  speech = null;
+  player.pause();
+  utterance = null;
+  if (synth) synth.cancel();
+  $("#voicestatus").textContent = "";
+}
+// Code is for reading, not listening.
+function withoutCode(text) { return text.replace(/```[\s\S]*?```/g, " The code is on your screen. ").trim(); }
+// speak reads text aloud, then prepares the audio for upNext to shorten the next wait.
+function speak(text, {force = false, upNext = ""} = {}) {
+  stopSpeaking();
+  if (!voiceOn && !force) return;
+  stopMic(true); // otherwise the mic would transcribe Mira
+  text = withoutCode(text);
+  if (naturalVoice) speakNaturally(text, withoutCode(upNext)); else speakInBrowser(text);
+}
+// chunks splits text at sentence ends, so speech can start before all of it is ready.
+function chunks(text) {
+  const out = [];
+  for (const s of text.split(/(?<=[.?!:;])\s+/)) {
+    if (out.length && out[out.length - 1].length < 50) out[out.length - 1] += " " + s; else out.push(s);
+  }
+  return out;
+}
+async function fetchClip(text, signal) {
+  const res = await fetch("/api/voice", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text}), signal});
+  if (!res.ok) throw new Error("voice: " + res.status);
+  return res.blob();
+}
+function play(blob, signal) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const finish = (fn, arg) => { player.onended = player.onerror = null; URL.revokeObjectURL(url); fn(arg); };
+    player.onended = () => finish(resolve);
+    player.onerror = () => finish(reject, new Error("could not play speech"));
+    signal.addEventListener("abort", () => finish(resolve), {once: true});
+    player.src = url;
+    player.play().catch(e => finish(reject, e));
+  });
+}
+async function speakNaturally(text, upNext) {
+  const me = speech = new AbortController(), signal = me.signal;
+  const parts = chunks(text);
+  let i = 0;
+  $("#voicestatus").textContent = "Mira is getting ready to speak...";
+  try {
+    let next = fetchClip(parts[0], signal);
+    for (; i < parts.length; i++) {
+      const clip = await next;
+      if (signal.aborted) return;
+      $("#voicestatus").textContent = "";
+      if (i + 1 < parts.length) { next = fetchClip(parts[i + 1], signal); next.catch(() => {}); }
+      else if (upNext) prepare(upNext); // kept going if the player moves on early
+      await play(clip, signal);
+      if (signal.aborted) return;
+    }
+  } catch (e) {
+    if (signal.aborted) return;
+    $("#voicestatus").textContent = "";
+    // NotAllowedError: the browser blocks sound until you click something.
+    if (e.name !== "NotAllowedError") speakInBrowser(parts.slice(i).join(" "));
+  }
+}
+// prepare makes the server generate and keep the clips without playing them.
+async function prepare(text) {
+  try { for (const part of chunks(text)) await fetchClip(part); } catch { /* made on demand later */ }
+}
+function speakInBrowser(text) {
+  const voice = miraVoice();
+  if (!voice) return;
+  utterance = new SpeechSynthesisUtterance(text.replace(/`/g, ""));
+  utterance.voice = voice; utterance.lang = voice.lang;
+  synth.speak(utterance);
+}
+
+function addToAnswer(text) {
+  const box = $("#answer"), t = text.trim();
+  if (!t) return;
+  box.value = (box.value + (box.value && !/\s$/.test(box.value) ? " " : "") + t).slice(0, box.maxLength);
+  box.scrollTop = box.scrollHeight;
+}
+function micIdle(status) {
+  recognizer = null; interim = "";
+  $("#mic").textContent = "🎤 Speak your answer";
+  $("#mic").setAttribute("aria-pressed", "false");
+  $("#mic").classList.remove("live");
+  $("#micstatus").textContent = status || "";
+}
+// stopMic turns the mic off at once. keepWords saves words still being recognized.
+function stopMic(keepWords) {
+  if (!recognizer) return;
+  const r = recognizer, pending = interim;
+  r.onresult = r.onerror = r.onend = null;
+  r.abort();
+  micIdle();
+  if (keepWords) addToAnswer(pending);
+}
+const MIC_ERRORS = {
+  "not-allowed": "Microphone access is blocked. Allow it from the icon in the address bar, then try again.",
+  "service-not-allowed": "This browser doesn't allow speech recognition. You can type instead.",
+  "audio-capture": "No microphone was found. Check that one is connected.",
+  "network": "The browser's speech service couldn't be reached. Check your internet connection, or type instead.",
+  "no-speech": "I didn't hear anything. Press the mic button to try again.",
+};
+function startMic() {
+  stopSpeaking();
+  const r = new Recognition();
+  let problem = "";
+  r.lang = /^en\b/i.test(navigator.language) ? navigator.language : "en-US";
+  r.continuous = true; r.interimResults = true;
+  r.onresult = e => {
+    interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const text = e.results[i][0].transcript;
+      if (e.results[i].isFinal) addToAnswer(text); else interim += text;
+    }
+    $("#micstatus").textContent = interim ? "Hearing: " + interim : "Listening...";
+  };
+  r.onerror = e => { problem = MIC_ERRORS[e.error] || "Speech recognition stopped (" + e.error + ")."; };
+  r.onend = () => {
+    const pending = interim;
+    micIdle(problem || "Mic off. Check the text, then submit, or press the mic button to add more.");
+    addToAnswer(pending);
+  };
+  recognizer = r;
+  $("#mic").textContent = "■ Stop mic";
+  $("#mic").setAttribute("aria-pressed", "true");
+  $("#mic").classList.add("live");
+  $("#micstatus").textContent = "Listening...";
+  try { r.start(); } catch (e) { micIdle("Couldn't start the mic: " + e.message); }
+}
 
 function setList(el, items, empty) {
   el.replaceChildren();
@@ -248,6 +414,7 @@ async function loadConfig() {
 }
 
 function render(v) {
+  stopMic(false); stopSpeaking();
   session = v;
   updateScore(v);
   if (v.done) { renderSummary(v); return; }
@@ -261,8 +428,10 @@ function render(v) {
   $("#answer").disabled = false;
   $("#submit").disabled = false; $("#skip").disabled = false;
   $("#submit").hidden = false; $("#skip").hidden = false;
+  $("#mic").disabled = false; $("#micstatus").textContent = "";
   $("#playerror").textContent = "";
   $("#answer").focus();
+  speak(v.question.prompt);
 }
 
 function renderEvaluation(ev, v) {
@@ -282,6 +451,7 @@ function renderEvaluation(ev, v) {
   $("#submit").hidden = true; $("#skip").hidden = true;
   $("#progress").style.width = `${100 * v.index / v.total}%`;
   $("#result").scrollIntoView({behavior: "smooth", block: "start"});
+  speak([`You scored ${ev.score} out of ${ev.maxScore}.`, ev.verdict, ev.tip, ev.followUp && "Something to think about: " + ev.followUp].filter(Boolean).join(" "), {upNext: v.done ? "" : v.question.prompt});
 }
 
 function renderSummary(v) {
@@ -465,9 +635,10 @@ function renderExplanation(ev) {
 }
 
 async function submit(skip) {
+  stopMic(!skip); stopSpeaking();
   const answer = skip ? "I don't know" : $("#answer").value.trim();
-  if (!skip && answer.length < 3) { $("#playerror").textContent = "Type an answer first, or skip the question."; return; }
-  $("#submit").disabled = true; $("#skip").disabled = true; $("#answer").disabled = true;
+  if (!skip && answer.length < 3) { $("#playerror").textContent = "Type or speak an answer first, or skip the question."; return; }
+  $("#submit").disabled = true; $("#skip").disabled = true; $("#answer").disabled = true; $("#mic").disabled = true;
   $("#grading").hidden = false; $("#playerror").textContent = "";
   try {
     const data = await api(`/api/interview/sessions/${session.id}/answers`, {method: "POST", body: JSON.stringify({answer})});
@@ -476,7 +647,7 @@ async function submit(skip) {
     renderEvaluation(data.evaluation, session);
   } catch (e) {
     $("#playerror").textContent = e.message;
-    $("#submit").disabled = false; $("#skip").disabled = false; $("#answer").disabled = false;
+    $("#submit").disabled = false; $("#skip").disabled = false; $("#answer").disabled = false; $("#mic").disabled = false;
   } finally {
     $("#grading").hidden = true;
   }
@@ -503,8 +674,26 @@ $("#answer").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrl
 $("#next").addEventListener("click", () => render(session));
 $("#again").addEventListener("click", () => { session = null; $("#scorepill").hidden = true; show("setup"); });
 
+$("#voicetoggle").addEventListener("click", () => {
+  voiceOn = !voiceOn;
+  localStorage.setItem(VOICE_KEY, voiceOn ? "on" : "off");
+  if (!voiceOn) stopSpeaking();
+  updateVoiceButtons();
+});
+$("#repeat").addEventListener("click", () => speak(session.question.prompt, {force: true}));
+$("#mic").addEventListener("click", () => { if (recognizer) recognizer.stop(); else startMic(); });
+if (!Recognition) {
+  $("#mic").hidden = true;
+  $("#micnotice").textContent = "This browser has no speech recognition, so type your answer. Chrome and Edge support the mic.";
+}
+if (synth) synth.addEventListener("voiceschanged", updateVoiceButtons);
+updateVoiceButtons();
+window.addEventListener("pagehide", () => { stopMic(false); stopSpeaking(); });
+
 (async () => {
   await loadConfig();
+  try { naturalVoice = (await api("/api/voice")).available; } catch { /* keep the browser voice */ }
+  updateVoiceButtons();
   const saved = localStorage.getItem(KEY);
   if (saved) {
     try { render(await api(`/api/interview/sessions/${saved}`)); } catch { localStorage.removeItem(KEY); }

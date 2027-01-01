@@ -133,6 +133,16 @@ func (s *Session) Submit(ctx context.Context, ev Evaluator, answer string) (Eval
 	return grade, nil
 }
 
+// current returns the question waiting for an answer, if any.
+func (s *Session) current() (Question, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.results) >= len(s.questions) {
+		return Question{}, false
+	}
+	return s.questions[len(s.results)], true
+}
+
 // View returns a snapshot of the session.
 func (s *Session) View() View {
 	s.mu.Lock()

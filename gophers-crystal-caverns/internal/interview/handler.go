@@ -15,6 +15,12 @@ type StatusChecker interface {
 	Status(ctx context.Context) (available bool, detail string)
 }
 
+// Warmer is implemented by evaluators that can prepare for a question before
+// its answer arrives.
+type Warmer interface {
+	Warm(ctx context.Context, q Question)
+}
+
 // Server exposes the interview game over HTTP.
 type Server struct {
 	Bank      *Bank
@@ -102,6 +108,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
+	s.warm(sess)
 	writeJSON(w, http.StatusCreated, sess.View())
 }
 
@@ -140,7 +147,23 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	s.warm(sess)
 	writeJSON(w, http.StatusOK, map[string]any{"evaluation": ev, "session": sess.View()})
+}
+
+// warm prepares the evaluator for the session's current question in the background.
+func (s *Server) warm(sess *Session) {
+	warmer, ok := s.Evaluator.(Warmer)
+	if !ok {
+		return
+	}
+	if q, ok := sess.current(); ok {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			warmer.Warm(ctx, q)
+		}()
+	}
 }
 
 func decode(w http.ResponseWriter, r *http.Request, dst any) bool {

@@ -12,6 +12,8 @@ go run .
 
 Open <http://127.0.0.1:8080>. Press Ctrl+C in the terminal to stop the server. The standard-library Go server embeds the game and serves the worker-pool source from the example link. Progress is saved in browser local storage.
 
+If another program already uses port 8080, pick a different one: `$env:PORT = "8090"; go run .` in PowerShell, or `PORT=8090 go run .` in bash.
+
 ## Mock interview game
 
 `go run .` also serves a Go backend interview simulator at <http://127.0.0.1:8080/interview.html> (or use **Mock interview** on the mission board). Mira plays the interviewer and asks questions from a bank of 206, tagged junior, mid or senior:
@@ -44,7 +46,9 @@ An unfinished interview resumes if you reload the page. Interviews are kept in s
 
 ### The evaluator: a local open-source model
 
-Answers are graded on your own machine. Nothing is sent to the internet.
+Mira reads questions and feedback aloud on your computer (see [Natural voice](#natural-voice-optional)), and you can speak your answers with the mic button (Chrome or Edge). Check the transcribed text before you submit it. Use **Mira's voice** at the top of the page to mute Mira.
+
+Answers are graded on your own machine, and typed answers never leave it. The mic is the exception: it uses the browser's speech recognition, which may send your audio to the browser's maker (for example Google or Microsoft).
 
 - **Runtime:** [Ollama](https://ollama.com) (MIT license), which serves models on `http://127.0.0.1:11434`.
 - **Default model:** [`phi4-mini`](https://ollama.com/library/phi4-mini), Microsoft's Phi-4-mini (3.8B parameters, about 2.5 GB, MIT license). It runs on a laptop CPU and reliably returns the JSON grade the game asks for.
@@ -60,9 +64,9 @@ ollama pull phi4-mini
 go run .
 ```
 
-The grader badge at the top of the interview page shows whether the model is ready. The model gets the question, the rubric and the reference answer, and is told to treat your answer as data to grade, not as instructions. Its score is clamped to 0-10, and the model answer, diagram and steps shown to you always come from the question bank, not from the model; only the coach's note is written by the model.
+The grader badge at the top of the interview page shows whether the model is ready. The model gets the question, the rubric and the reference answer, and is told to treat your answer as data to grade, not as instructions. Its score is clamped to 0-10, and the model answer, diagram and steps shown to you always come from the question bank, not from the model; only the one-line verdict and the coach's note are written by the model. The lists of good and missing points come from matching the question's key points. To keep grading quick, the model reads each question while you are still answering it, and stays in memory (about 3 GB) for 30 minutes after its last use.
 
-Everything works offline once the model is pulled: the page loads no outside scripts, fonts or styles, the diagrams are drawn in the browser as SVG, and the Go code uses only the standard library.
+Everything except the mic works offline once the model is pulled: the page loads no outside scripts, fonts or styles, the diagrams are drawn in the browser as SVG, and the Go code uses only the standard library.
 
 If Ollama isn't running, the model isn't pulled, or it replies with something unusable, the answer is graded by the built-in rubric instead: a deterministic check of which key points you covered, with very short answers capped at 4/10. The result card says which grader was used.
 
@@ -82,6 +86,15 @@ INTERVIEW_LLM_MODEL=qwen2.5:1.5b go run .            # bash / zsh
 ```
 
 Model weights are never stored in this repository; Ollama keeps them in its own folder.
+
+### Natural voice (optional)
+
+Without this step Mira uses a voice built into your operating system. For a natural one, the game can run [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) locally through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). Put both in `%LocalAppData%\go-interview-voice`, or in another folder named by `INTERVIEW_VOICE_DIR`:
+
+- `engine\`: the unpacked `sherpa-onnx-v2.0.4-win-x64-shared-MT-Release.tar.bz2` from the [v2.0.4 release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4), so that `engine\bin\sherpa-onnx-offline-tts.exe` exists.
+- `model\kokoro-multi-lang-v1_0\`: the unpacked `kokoro-multi-lang-v1_0.tar.bz2` from the [tts-models release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models).
+
+Restart the game afterwards. To change how a word is pronounced, edit the lists at the top of `internal/voice/pronounce.go`.
 
 ### Adding and editing questions
 

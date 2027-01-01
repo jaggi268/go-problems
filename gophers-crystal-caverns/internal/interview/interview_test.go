@@ -210,10 +210,10 @@ func TestOllamaEvaluator(t *testing.T) {
 		wantNote   bool
 	}{
 		{name: "model grade", status: http.StatusOK,
-			reply:     `{"score":8,"verdict":"Solid answer.","strengths":["uses %w"],"missing":["errors.As"],"tip":"Reach for errors.As when you need fields."}`,
+			reply:     `{"score":8,"verdict":"Solid answer.","tip":"Reach for errors.As when you need fields."}`,
 			wantScore: 8, wantGrader: "local model phi4-mini"},
 		{name: "score is clamped", status: http.StatusOK,
-			reply:     `{"score":42,"verdict":"","strengths":[],"missing":[]}`,
+			reply:     `{"score":42,"verdict":""}`,
 			wantScore: 10, wantGrader: "local model phi4-mini"},
 		{name: "bad json falls back to rubric", status: http.StatusOK,
 			reply: `not json`, wantScore: -1, wantGrader: "rubric", wantNote: true},
@@ -255,6 +255,41 @@ func TestOllamaEvaluator(t *testing.T) {
 				t.Fatalf("answer should be fenced as data in the prompt")
 			}
 		})
+	}
+}
+
+func TestPointsFor(t *testing.T) {
+	q := Question{KeyPoints: []KeyPoint{{Point: "one", Keywords: []string{"mutex"}}, {Point: "two", Keywords: []string{"channel"}}}}
+	for _, tt := range []struct{ score, strengths, missing int }{
+		{score: 1, strengths: 0, missing: 2}, // right words, wrong answer
+		{score: 6, strengths: 1, missing: 1},
+		{score: 9, strengths: 2, missing: 0},
+	} {
+		s, m := pointsFor(tt.score, q, "use a mutex")
+		if len(s) != tt.strengths || len(m) != tt.missing {
+			t.Errorf("score %d: strengths %v, missing %v", tt.score, s, m)
+		}
+	}
+}
+
+// Ollama only reuses the work done by Warm if grading starts with the same text.
+func TestWarmSharesGradingPrompt(t *testing.T) {
+	q := question(t, "err-wrap")
+	srv, got := fakeOllama(t, `{"score":8,"verdict":"Good.","tip":""}`, http.StatusOK)
+	ev := NewOllamaEvaluator(srv.URL, "", 5*time.Second)
+	ev.Warm(context.Background(), q)
+	if _, err := ev.Evaluate(context.Background(), q, "use %w"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 2 {
+		t.Fatalf("chat calls = %d, want 2", len(*got))
+	}
+	warm, grade := (*got)[0], (*got)[1]
+	if warm.Messages[0] != grade.Messages[0] || !strings.HasPrefix(grade.Messages[1].Content, warm.Messages[1].Content) {
+		t.Errorf("grading prompt does not start with the warm-up prompt")
+	}
+	if warm.Options["num_predict"] != float64(1) {
+		t.Errorf("warm-up should generate a single token, got %v", warm.Options["num_predict"])
 	}
 }
 
