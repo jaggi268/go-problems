@@ -1254,6 +1254,181 @@
           "caption": "Stream, process async, batch writes; memory stays flat."
         }
       }
+    },
+    {
+      "id": "sd-stampede-breaker",
+      "level": "senior",
+      "prompt": "How do you stop a cache stampede, and how would you build a circuit breaker in Go? Then put them together: a hot key expires at the moment the database behind the cache turns slow and starts failing. What happens to the next 1,000 requests?",
+      "keyPoints": [
+        {
+          "point": "Collapse concurrent misses for one key into a single load, for example with singleflight",
+          "weight": 3,
+          "keywords": [
+            "singleflight",
+            "single flight",
+            "single-flight",
+            "one load",
+            "only one goroutine",
+            "one goroutine",
+            "only one request",
+            "collapse",
+            "coalesc",
+            "lock per key",
+            "mutex per key",
+            "per-key lock"
+          ]
+        },
+        {
+          "point": "Keep serving the stale value while one background load refreshes it, and add jitter to the TTL so keys don't expire together",
+          "weight": 2,
+          "keywords": [
+            "stale",
+            "jitter",
+            "old value",
+            "refresh in the background",
+            "background refresh",
+            "refresh early",
+            "early refresh"
+          ]
+        },
+        {
+          "point": "Breaker: closed counts failures, open fails fast, half-open lets one trial through after a cooldown",
+          "weight": 3,
+          "keywords": [
+            "half-open",
+            "half open",
+            "trial"
+          ]
+        },
+        {
+          "point": "Together: the one shared load goes through the breaker, and while it is open requests get the stale value or a fast error",
+          "weight": 1,
+          "keywords": [
+            "fail fast",
+            "fails fast",
+            "fast error",
+            "erropen",
+            "fallback",
+            "fall back",
+            "degraded",
+            "through the breaker",
+            "inside the breaker"
+          ]
+        },
+        {
+          "point": "Give the load its own timeout, so slow calls count as failures and one caller leaving doesn't cancel it for the others",
+          "weight": 1,
+          "keywords": [
+            "timeout",
+            "time out",
+            "deadline"
+          ]
+        }
+      ],
+      "modelAnswer": "A cache stampede is many requests missing the same key at once and all running the same query. I stop it with three things: singleflight, so that one goroutine per key loads the value and the others share its result; stale-while-revalidate, so that an expired value is still served while one background load refreshes it; and jitter on the TTL, so that many keys don't expire together.\n\nA circuit breaker counts failures in a row. Closed lets calls through. After the limit it opens and fails fast, without touching the database. After a cooldown it is half-open: one trial call decides whether it closes again.\n\nThey solve different problems. Singleflight limits how many calls run at the same time, the breaker stops calling something that is broken. So the shared load goes through the breaker:\n```go\nvar ErrOpen = errors.New(\"circuit open\")\n\n// Breaker opens after limit failures in a row. After cooldown it is\n// half-open: one trial call decides whether it closes again.\ntype Breaker struct {\n\tlimit    int\n\tcooldown time.Duration\n\n\tmu       sync.Mutex\n\tfailures int\n\topenedAt time.Time\n\ttrial    bool\n}\n\nfunc (b *Breaker) Do(call func() error) error {\n\tb.mu.Lock()\n\topen := b.failures >= b.limit\n\tif open && (b.trial || time.Since(b.openedAt) < b.cooldown) {\n\t\tb.mu.Unlock()\n\t\treturn ErrOpen // fail fast, don't touch the database\n\t}\n\tb.trial = open\n\tb.mu.Unlock()\n\n\terr := call() // never hold the lock here\n\n\tb.mu.Lock()\n\tdefer b.mu.Unlock()\n\tif open {\n\t\tb.trial = false\n\t} else if b.failures >= b.limit {\n\t\treturn err // it opened while we were waiting: ignore a late result\n\t}\n\tif err == nil {\n\t\tb.failures = 0\n\t\treturn nil\n\t}\n\tb.failures++\n\tb.openedAt = time.Now()\n\treturn err\n}\n\ntype entry struct {\n\tval               string\n\tfreshTo, usableTo time.Time\n}\n\ntype Cache struct {\n\tttl, grace, timeout time.Duration\n\tload                func(ctx context.Context, key string) (string, error)\n\tbreaker             *Breaker\n\tflights             singleflight.Group // golang.org/x/sync/singleflight\n\n\tmu    sync.RWMutex\n\titems map[string]entry\n}\n\nfunc (c *Cache) lookup(key string) entry {\n\tc.mu.RLock()\n\tdefer c.mu.RUnlock()\n\treturn c.items[key]\n}\n\nfunc (c *Cache) Get(ctx context.Context, key string) (string, error) {\n\te, now := c.lookup(key), time.Now()\n\tif now.Before(e.freshTo) {\n\t\treturn e.val, nil\n\t}\n\tdone := c.flights.DoChan(key, func() (any, error) { return c.refresh(key) })\n\tif now.Before(e.usableTo) {\n\t\treturn e.val, nil // stale: answer now, refresh in the background\n\t}\n\tselect {\n\tcase r := <-done:\n\t\tif r.Err != nil {\n\t\t\treturn \"\", r.Err\n\t\t}\n\t\treturn r.Val.(string), nil\n\tcase <-ctx.Done():\n\t\treturn \"\", ctx.Err() // this caller leaves, the load goes on\n\t}\n}\n\nfunc (c *Cache) refresh(key string) (string, error) {\n\tif e := c.lookup(key); time.Now().Before(e.freshTo) {\n\t\treturn e.val, nil // an earlier flight has just loaded it\n\t}\n\tvar val string\n\terr := c.breaker.Do(func() (err error) {\n\t\tctx, cancel := context.WithTimeout(context.Background(), c.timeout)\n\t\tdefer cancel()\n\t\tval, err = c.load(ctx, key)\n\t\treturn err\n\t})\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\tfreshTo := time.Now().Add(c.ttl + rand.N(c.ttl/10+1)) // jitter\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\tc.items[key] = entry{val, freshTo, freshTo.Add(c.grace)}\n\treturn val, nil\n}\n```\nSo the 1,000 requests get the stale value at once, and the database sees one query instead of 1,000. That query hits its timeout and counts as a failure. After a few failed refreshes the breaker opens, and the database gets no queries from this cache until the cooldown ends. Then one trial goes through, and if it succeeds, the cache is fresh again. A key with no usable value gets ErrOpen right away, which the handler can turn into a 503 or a degraded page.\n\nTwo details matter. The load has its own timeout and doesn't use the caller's context, or one client that disconnects would fail the load for everyone who shares it. And a row that doesn't exist isn't a database failure, so it must not count towards the limit. Singleflight works per process: 20 instances can still send 20 queries, which is usually fine. If it isn't, I add a short lock in Redis.",
+      "followUp": "The service runs on 50 instances and each one has its own breaker. Is that a problem, and would you share the breaker's state?",
+      "explanation": {
+        "steps": [
+          "The hot key expires and 1,000 requests arrive. Without protection, that is 1,000 identical queries to a database that is already slow.",
+          "Singleflight lets one load through per key. The requests don't wait for it: they get the stale copy straight away.",
+          "The load goes through the breaker with its own timeout. The slow database exceeds it, and the breaker counts a failure.",
+          "After a few failures in a row the breaker opens. Refreshes now return ErrOpen at once, so the database gets room to recover, and users still see the stale copy.",
+          "After the cooldown the breaker is half-open and allows one trial. If it succeeds, the breaker closes and the cache holds a fresh value. If it fails, the breaker stays open for another cooldown."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "r",
+              "label": "1,000 requests, key expired",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "singleflight: 1 load",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "circuit breaker",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "d",
+              "label": "slow database",
+              "kind": "service",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "stale copy in the cache",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "o",
+              "label": "ErrOpen, no query sent",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "t",
+              "label": "half-open: 1 trial",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "r",
+              "to": "s",
+              "label": "refresh"
+            },
+            {
+              "from": "s",
+              "to": "b",
+              "label": "one call"
+            },
+            {
+              "from": "b",
+              "to": "d",
+              "label": "closed"
+            },
+            {
+              "from": "r",
+              "to": "c",
+              "label": "answered at once"
+            },
+            {
+              "from": "b",
+              "to": "o",
+              "label": "open",
+              "style": "dashed"
+            },
+            {
+              "from": "o",
+              "to": "t",
+              "label": "cooldown"
+            },
+            {
+              "from": "t",
+              "to": "d",
+              "label": "try again"
+            }
+          ],
+          "caption": "Singleflight turns 1,000 loads into one. The breaker stops even that one while the database is failing."
+        }
+      }
     }
   ]
 }

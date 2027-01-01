@@ -16,7 +16,7 @@ If another program already uses port 8080, pick a different one: `$env:PORT = "8
 
 ## Mock interview game
 
-`go run .` also serves a Go backend interview simulator at <http://127.0.0.1:8080/interview.html> (or use **Mock interview** on the mission board). Mira plays the interviewer and asks questions from a bank of 206, tagged junior, mid or senior:
+`go run .` also serves a Go backend interview simulator at <http://127.0.0.1:8080/interview.html> (or use **Mock interview** on the mission board). Mira plays the interviewer and asks questions from a bank of 207, tagged junior, mid or senior:
 
 | Topic | Questions | Covers |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ If another program already uses port 8080, pick a different one: `$env:PORT = "8
 | Memory, GC and profiling | 8 | Escape analysis, GC tuning, pprof, sync.Pool, preallocation, memory leaks, struct layout |
 | Project structure | 5 | internal/, modules, config, layout, import cycles |
 | Design patterns | 24 | Two problems each for functional options, builder, factory, singleton, strategy, decorator/middleware, adapter, observer, circuit breaker, pipeline, fan-in/fan-out and worker pool |
-| System design | 10 | Rate limiter, job queue, URL shortener, crawler, cache, chat, idempotent payments, production service, leaderboard, large file processing |
+| System design | 11 | Rate limiter, job queue, URL shortener, crawler, cache, cache stampede with a circuit breaker, chat, idempotent payments, production service, leaderboard, large file processing |
 | SQL and PostgreSQL | 36 | Joins, aggregation and window functions, indexing and EXPLAIN, query tuning, transactions, isolation and locking, normalization and schema design |
 | Data structures and algorithms | 45 | Arrays and strings, hashing, two pointers, sliding window, stacks and queues, linked lists, trees, heaps, binary search, dynamic programming, graphs |
 
