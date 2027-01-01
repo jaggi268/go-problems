@@ -1,0 +1,840 @@
+{
+  "topic": {
+    "id": "performance",
+    "name": "Memory, GC and profiling",
+    "reference": ".agents/skills/golang-pro/SKILL.md (Optimize: pprof, benchmarks, allocations)"
+  },
+  "questions": [
+    {
+      "id": "perf-escape",
+      "level": "mid",
+      "prompt": "What is escape analysis in Go, and how do you see its decisions?",
+      "keyPoints": [
+        {
+          "point": "The compiler decides whether a value can live on the stack or must escape to the heap",
+          "weight": 3,
+          "keywords": [
+            "stack",
+            "heap",
+            "escape"
+          ]
+        },
+        {
+          "point": "Values escape when referenced after the function returns, stored in interfaces or captured by goroutines",
+          "weight": 3,
+          "keywords": [
+            "returned pointer",
+            "after the function returns",
+            "interface",
+            "closure",
+            "outlive"
+          ]
+        },
+        {
+          "point": "See decisions with go build -gcflags=-m",
+          "weight": 3,
+          "keywords": [
+            "-gcflags",
+            "-m"
+          ]
+        },
+        {
+          "point": "Heap allocations cost GC time, so hot paths should avoid needless escapes",
+          "weight": 1,
+          "keywords": [
+            "gc",
+            "garbage",
+            "allocation"
+          ]
+        }
+      ],
+      "modelAnswer": "Escape analysis is the compiler deciding whether each value can live on the goroutine's stack, which is free to clean up, or must escape to the heap, which the garbage collector manages. A value escapes when it might be referenced after the function returns (returning a pointer to a local), when stored in an interface or a heap object, or when captured by a goroutine or closure that may outlive the frame. Run go build -gcflags=-m to print the decisions. In hot paths, fewer heap allocations means less GC work.",
+      "followUp": "Why does passing a value to fmt.Println often make it escape?",
+      "explanation": {
+        "steps": [
+          "Compiler asks: can anything use this value after the function returns?",
+          "No: it stays on the stack, freed instantly.",
+          "Yes (returned pointer, interface, goroutine): heap.",
+          "go build -gcflags=-m shows 'escapes to heap'."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "f",
+              "label": "func newUser() *User",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "st",
+              "label": "local int → stack",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "hp",
+              "label": "&User{} returned → heap",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "gc",
+              "label": "GC tracks heap",
+              "kind": "service",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "f",
+              "to": "st",
+              "label": "doesn't outlive"
+            },
+            {
+              "from": "f",
+              "to": "hp",
+              "label": "outlives the call"
+            },
+            {
+              "from": "hp",
+              "to": "gc",
+              "label": ""
+            }
+          ],
+          "caption": "Values that outlive their function move to the heap."
+        }
+      }
+    },
+    {
+      "id": "perf-gc",
+      "level": "mid",
+      "prompt": "How does Go's garbage collector work at a high level, and how can you tune it?",
+      "keyPoints": [
+        {
+          "point": "Concurrent tri-color mark and sweep, non-generational, with short stop-the-world pauses",
+          "weight": 3,
+          "keywords": [
+            "mark",
+            "sweep",
+            "concurrent",
+            "tri-color"
+          ]
+        },
+        {
+          "point": "GOGC sets how much the heap can grow before the next cycle (default 100)",
+          "weight": 3,
+          "keywords": [
+            "gogc"
+          ]
+        },
+        {
+          "point": "GOMEMLIMIT sets a soft memory limit (Go 1.19)",
+          "weight": 2,
+          "keywords": [
+            "gomemlimit",
+            "memory limit"
+          ]
+        },
+        {
+          "point": "The best tuning is allocating less",
+          "weight": 2,
+          "keywords": [
+            "allocat less",
+            "fewer allocations",
+            "reduce allocations"
+          ]
+        }
+      ],
+      "modelAnswer": "Go uses a concurrent, tri-color mark and sweep collector that is not generational. Most marking runs alongside your goroutines, with very short stop-the-world pauses, and goroutines that allocate heavily are asked to help mark (assists). GOGC controls pacing: at the default 100, a new cycle starts when the heap has grown 100 percent since the last live heap. GOMEMLIMIT (Go 1.19) adds a soft memory limit, useful in containers. But the most effective tuning is allocating less: reuse buffers, preallocate slices, avoid needless pointers.",
+      "followUp": "What goes wrong if you set GOMEMLIMIT below your live heap?",
+      "explanation": {
+        "steps": [
+          "Mark: starting from roots, color reachable objects.",
+          "Runs concurrently with your code.",
+          "Sweep: reclaim unmarked objects.",
+          "GOGC and GOMEMLIMIT decide when the next cycle starts."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "roots",
+              "label": "roots (stacks, globals)",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "mark",
+              "label": "concurrent mark",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "live",
+              "label": "reachable objects",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "dead",
+              "label": "unreachable",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "sweep",
+              "label": "sweep → free",
+              "kind": "func",
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "roots",
+              "to": "mark",
+              "label": ""
+            },
+            {
+              "from": "mark",
+              "to": "live",
+              "label": "marked"
+            },
+            {
+              "from": "mark",
+              "to": "dead",
+              "label": "not marked",
+              "style": "dashed"
+            },
+            {
+              "from": "dead",
+              "to": "sweep",
+              "label": ""
+            }
+          ],
+          "caption": "Mark what's reachable, sweep the rest."
+        }
+      }
+    },
+    {
+      "id": "perf-pprof",
+      "level": "mid",
+      "prompt": "Your Go service is using too much CPU. How do you find out why with pprof?",
+      "keyPoints": [
+        {
+          "point": "Expose net/http/pprof or record a profile with runtime/pprof or go test -cpuprofile",
+          "weight": 3,
+          "keywords": [
+            "net/http/pprof",
+            "runtime/pprof",
+            "cpuprofile",
+            "debug/pprof"
+          ]
+        },
+        {
+          "point": "Capture a CPU profile for 30 seconds under real load",
+          "weight": 2,
+          "keywords": [
+            "30",
+            "seconds",
+            "under load"
+          ]
+        },
+        {
+          "point": "Analyze with go tool pprof: top, list, flame graph (-http)",
+          "weight": 3,
+          "keywords": [
+            "go tool pprof",
+            "top",
+            "flame",
+            "-http"
+          ]
+        },
+        {
+          "point": "Also check heap and goroutine profiles for related issues",
+          "weight": 2,
+          "keywords": [
+            "heap",
+            "goroutine profile",
+            "allocs"
+          ]
+        }
+      ],
+      "modelAnswer": "Import net/http/pprof on an internal admin port (or use runtime/pprof, or go test -cpuprofile for benchmarks). Then capture a CPU profile under real load: go tool pprof http://host:6060/debug/pprof/profile?seconds=30. In pprof, top shows the functions with the most CPU, list Func shows hot lines, and -http=:8080 opens a flame graph in the browser. High CPU often comes from allocation and GC, so also pull the heap and allocs profiles, and the goroutine profile if you suspect runaway goroutines.",
+      "followUp": "Why is it risky to expose /debug/pprof on a public port?",
+      "explanation": {
+        "steps": [
+          "Enable pprof endpoints on an internal port.",
+          "Record 30s of CPU samples under load.",
+          "go tool pprof -http shows a flame graph.",
+          "Widest bars are where time goes; list shows the lines."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "svc",
+              "label": "service + net/http/pprof",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "prof",
+              "label": "CPU profile (30s)",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "tool",
+              "label": "go tool pprof -http",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "fg",
+              "label": "flame graph / top / list",
+              "kind": "data",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "svc",
+              "to": "prof",
+              "label": "/debug/pprof/profile"
+            },
+            {
+              "from": "prof",
+              "to": "tool",
+              "label": ""
+            },
+            {
+              "from": "tool",
+              "to": "fg",
+              "label": ""
+            }
+          ],
+          "caption": "Profile under load, then read the flame graph."
+        }
+      }
+    },
+    {
+      "id": "perf-sync-pool",
+      "level": "senior",
+      "prompt": "What is sync.Pool for, and what are its pitfalls?",
+      "keyPoints": [
+        {
+          "point": "Reuses temporary objects like buffers to reduce allocations and GC pressure",
+          "weight": 3,
+          "keywords": [
+            "reuse",
+            "allocation",
+            "gc pressure",
+            "buffer"
+          ]
+        },
+        {
+          "point": "Objects can be dropped at any GC, so it's a cache, not a free list you can rely on",
+          "weight": 3,
+          "keywords": [
+            "any gc",
+            "dropped",
+            "not guaranteed",
+            "cleared"
+          ]
+        },
+        {
+          "point": "Reset objects before putting them back",
+          "weight": 2,
+          "keywords": [
+            "reset"
+          ]
+        },
+        {
+          "point": "Don't pool huge objects of varying size; it can retain memory",
+          "weight": 2,
+          "keywords": [
+            "huge",
+            "varying size",
+            "retain",
+            "large"
+          ]
+        }
+      ],
+      "modelAnswer": "sync.Pool caches temporary objects, typically bytes.Buffer or scratch slices, so hot paths can Get one instead of allocating, reducing GC pressure. It's safe for concurrent use. Pitfalls: the pool may drop objects at any GC, so it's not a connection pool or a guaranteed free list; you must Reset an object before Put so no data leaks between users; and pooling buffers that sometimes grow huge retains that memory, so skip Put for oversized buffers. Measure with benchmarks before and after.",
+      "followUp": "Why is sync.Pool a poor fit for database connections?",
+      "explanation": {
+        "steps": [
+          "buf := pool.Get().(*bytes.Buffer).",
+          "Use it for this request.",
+          "buf.Reset(), then pool.Put(buf).",
+          "The GC may empty the pool; Get then calls New."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "h",
+              "label": "handler",
+              "kind": "func"
+            },
+            {
+              "id": "p",
+              "label": "sync.Pool",
+              "kind": "store"
+            }
+          ],
+          "messages": [
+            {
+              "from": "h",
+              "to": "p",
+              "label": "Get() → reused buffer"
+            },
+            {
+              "from": "h",
+              "to": "h",
+              "label": "use buffer"
+            },
+            {
+              "from": "h",
+              "to": "p",
+              "label": "Reset(); Put(buf)"
+            },
+            {
+              "from": "p",
+              "to": "p",
+              "label": "GC may clear pool",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Borrow, reset, return; the GC can empty it."
+        }
+      }
+    },
+    {
+      "id": "perf-prealloc",
+      "level": "junior",
+      "prompt": "Why and how do you preallocate slices and maps? Show the difference in allocations.",
+      "keyPoints": [
+        {
+          "point": "Growing a slice with append reallocates and copies several times",
+          "weight": 3,
+          "keywords": [
+            "realloc",
+            "copies",
+            "grow",
+            "copy"
+          ]
+        },
+        {
+          "point": "make([]T, 0, n) sets capacity up front so append doesn't reallocate",
+          "weight": 3,
+          "keywords": [
+            "make(",
+            "capacity",
+            "cap"
+          ]
+        },
+        {
+          "point": "make(map[K]V, n) sizes the map to avoid rehashing",
+          "weight": 2,
+          "keywords": [
+            "map",
+            "rehash",
+            "size hint"
+          ]
+        },
+        {
+          "point": "Verify with benchmarks and -benchmem allocs/op",
+          "weight": 2,
+          "keywords": [
+            "benchmem",
+            "allocs/op",
+            "benchmark"
+          ]
+        }
+      ],
+      "modelAnswer": "Appending to a nil slice n times reallocates and copies whenever capacity runs out, roughly log n allocations plus all the copying. If you know the size, make([]T, 0, n) sets the capacity up front, so every append writes in place: one allocation. Maps are the same: make(map[K]V, n) sizes the buckets so inserts don't trigger rehashing as it grows. Confirm with a benchmark and -benchmem, where allocs/op drops from many to one.",
+      "followUp": "When is preallocating a mistake?",
+      "explanation": {
+        "steps": [
+          "append to nil 1,000 times: capacity 1, 2, 4, 8 ... reallocations.",
+          "Each reallocation copies everything so far.",
+          "make([]T, 0, 1000): one allocation, no copies.",
+          "-benchmem shows allocs/op going down."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "append to nil ×1000",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "r",
+              "label": "~11 allocations + copies",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "make([]T, 0, 1000)",
+              "kind": "func",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "o",
+              "label": "1 allocation",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "o",
+              "label": ""
+            }
+          ],
+          "caption": "Known size? Set capacity once."
+        }
+      }
+    },
+    {
+      "id": "perf-memory-leak",
+      "level": "senior",
+      "prompt": "A Go service's memory keeps growing. Go has a GC, so what are the usual causes and how do you find them?",
+      "keyPoints": [
+        {
+          "point": "Leaked goroutines holding references",
+          "weight": 3,
+          "keywords": [
+            "goroutine"
+          ]
+        },
+        {
+          "point": "Unbounded caches or maps that only grow",
+          "weight": 3,
+          "keywords": [
+            "cache",
+            "map",
+            "unbounded"
+          ]
+        },
+        {
+          "point": "Sub-slices or substrings keeping a large backing array alive",
+          "weight": 2,
+          "keywords": [
+            "sub-slice",
+            "backing array",
+            "substring",
+            "reslic"
+          ]
+        },
+        {
+          "point": "Compare heap profiles over time (pprof -diff_base) and goroutine counts",
+          "weight": 2,
+          "keywords": [
+            "heap profile",
+            "diff_base",
+            "pprof",
+            "goroutine count"
+          ]
+        }
+      ],
+      "modelAnswer": "A GC only frees what's unreachable, so leaks in Go are things you keep reachable by accident. The usual suspects: leaked goroutines blocked forever, each holding its stack and references; caches or maps that only grow, with no eviction or TTL; small sub-slices or substrings that keep a huge backing array alive; and timers or tickers never stopped. To find it, watch the goroutine count, and take heap profiles some minutes apart and compare them with go tool pprof -diff_base old new to see which allocation sites keep growing.",
+      "followUp": "How would you cap a cache's memory use?",
+      "explanation": {
+        "steps": [
+          "Memory rises; goroutine count rises too? Goroutine leak.",
+          "Goroutines flat? Take two heap profiles minutes apart.",
+          "pprof -diff_base shows what grew.",
+          "Fix: cancel goroutines, bound caches, copy small slices out of big ones."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g",
+              "label": "leaked goroutines",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "unbounded cache map",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "small slice → huge array",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "heap",
+              "label": "heap keeps growing",
+              "kind": "service",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "pprof -diff_base",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "g",
+              "to": "heap",
+              "label": "hold refs"
+            },
+            {
+              "from": "c",
+              "to": "heap",
+              "label": "never evicted"
+            },
+            {
+              "from": "s",
+              "to": "heap",
+              "label": "array kept alive"
+            },
+            {
+              "from": "heap",
+              "to": "p",
+              "label": "find the growth"
+            }
+          ],
+          "caption": "Everything still reachable stays in memory."
+        }
+      }
+    },
+    {
+      "id": "perf-strings-builder",
+      "level": "junior",
+      "prompt": "Why is building a string with += in a loop slow, and what should you use instead?",
+      "keyPoints": [
+        {
+          "point": "Strings are immutable, so each += allocates a new string and copies",
+          "weight": 3,
+          "keywords": [
+            "immutable",
+            "allocat",
+            "copies",
+            "new string"
+          ]
+        },
+        {
+          "point": "That makes the loop quadratic in total bytes copied",
+          "weight": 2,
+          "keywords": [
+            "quadratic",
+            "o(n^2)",
+            "n²"
+          ]
+        },
+        {
+          "point": "Use strings.Builder, optionally with Grow",
+          "weight": 3,
+          "keywords": [
+            "strings.builder",
+            "grow"
+          ]
+        },
+        {
+          "point": "Or strings.Join for a slice of parts",
+          "weight": 2,
+          "keywords": [
+            "strings.join",
+            "join"
+          ]
+        }
+      ],
+      "modelAnswer": "Go strings are immutable, so s += part allocates a new string and copies everything so far on each iteration, making the loop quadratic in the bytes copied. strings.Builder appends into an internal byte buffer that grows geometrically, and Grow(n) can size it up front; String() returns the result without another copy. If you already have a slice of parts, strings.Join does the same efficiently.",
+      "followUp": "Why must you never copy a strings.Builder value after using it?",
+      "explanation": {
+        "steps": [
+          "s += x: allocate len(s)+len(x), copy both.",
+          "Each iteration copies the whole string again.",
+          "strings.Builder appends into one growing buffer.",
+          "b.String() at the end, no extra copy."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "plus",
+              "label": "s += part (loop)",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "q",
+              "label": "new string each time → O(n²)",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "sb",
+              "label": "strings.Builder + Grow",
+              "kind": "func",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "lin",
+              "label": "one buffer → O(n)",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "plus",
+              "to": "q",
+              "label": ""
+            },
+            {
+              "from": "sb",
+              "to": "lin",
+              "label": ""
+            }
+          ],
+          "caption": "Builder appends in place; += recopies every time."
+        }
+      }
+    },
+    {
+      "id": "perf-struct-layout",
+      "level": "senior",
+      "prompt": "How can field order in a struct affect memory use in Go?",
+      "keyPoints": [
+        {
+          "point": "Fields are aligned to their size, so the compiler inserts padding",
+          "weight": 3,
+          "keywords": [
+            "align",
+            "padding"
+          ]
+        },
+        {
+          "point": "Ordering fields from largest to smallest reduces padding",
+          "weight": 3,
+          "keywords": [
+            "largest",
+            "order",
+            "reorder"
+          ]
+        },
+        {
+          "point": "It matters for structs stored in large slices or hot caches",
+          "weight": 2,
+          "keywords": [
+            "slice",
+            "millions",
+            "cache line",
+            "hot"
+          ]
+        },
+        {
+          "point": "Tools like fieldalignment report it; unsafe.Sizeof shows the size",
+          "weight": 2,
+          "keywords": [
+            "fieldalignment",
+            "unsafe.sizeof"
+          ]
+        }
+      ],
+      "modelAnswer": "Each field is aligned to its natural size, so the compiler inserts padding between fields. struct { a bool; b int64; c bool } takes 24 bytes on 64-bit (1 + 7 padding + 8 + 1 + 7 padding), while ordering it largest to smallest, { b int64; a, c bool }, takes 16. That rarely matters for one value but adds up for millions of structs in a slice and for CPU cache usage. unsafe.Sizeof shows the size, and the fieldalignment analyzer reports structs that could be smaller.",
+      "followUp": "When would you deliberately add padding to a struct?",
+      "explanation": {
+        "steps": [
+          "bool (1) then int64 (8): 7 bytes of padding to align the int64.",
+          "Another bool at the end: 7 more bytes to round the size up.",
+          "Put int64 first, bools together: only 6 bytes of padding.",
+          "Check with unsafe.Sizeof."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "bad",
+              "label": "{bool, int64, bool} = 24 B",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "pad",
+              "label": "1 + 7 pad + 8 + 1 + 7 pad",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "good",
+              "label": "{int64, bool, bool} = 16 B",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "pad2",
+              "label": "8 + 1 + 1 + 6 pad",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "bad",
+              "to": "pad",
+              "label": ""
+            },
+            {
+              "from": "good",
+              "to": "pad2",
+              "label": ""
+            }
+          ],
+          "caption": "Largest fields first minimizes padding."
+        }
+      }
+    }
+  ]
+}

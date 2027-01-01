@@ -1,0 +1,740 @@
+{
+  "topic": {
+    "id": "generics",
+    "name": "Generics",
+    "reference": ".agents/skills/golang-pro/references/generics.md"
+  },
+  "questions": [
+    {
+      "id": "gen-when",
+      "level": "mid",
+      "prompt": "When should you reach for generics instead of interfaces?",
+      "keyPoints": [
+        {
+          "point": "Generics fit the same algorithm or data structure over many types",
+          "weight": 3,
+          "keywords": [
+            "data structure",
+            "container",
+            "algorithm",
+            "slice",
+            "map",
+            "same logic",
+            "same code"
+          ]
+        },
+        {
+          "point": "They keep type safety without any/interface{} and type assertions",
+          "weight": 3,
+          "keywords": [
+            "type safe",
+            "type-safe",
+            "any",
+            "interface{}",
+            "assertion",
+            "cast"
+          ]
+        },
+        {
+          "point": "Interfaces remain the tool for abstracting behavior (methods)",
+          "weight": 2,
+          "keywords": [
+            "behavior",
+            "behaviour",
+            "method"
+          ]
+        },
+        {
+          "point": "Avoid generics when plain code is simpler",
+          "weight": 1,
+          "keywords": [
+            "overuse",
+            "simpl",
+            "premature",
+            "don't need",
+            "only when"
+          ]
+        }
+      ],
+      "modelAnswer": "Use generics when you write the same logic for many element types, such as containers, slice and map helpers, or channel utilities, and want compile-time type safety instead of any plus type assertions. Use interfaces when what varies is behavior, when callers provide methods like Read or ServeHTTP. A good rule is to start with concrete code and introduce a type parameter only when you find yourself duplicating it for a second type.",
+      "followUp": "What does the standard slices package give you here?",
+      "explanation": {
+        "steps": [
+          "Ask what varies: the element type, or the behavior.",
+          "If the same code works for ints, strings and structs, a type parameter keeps it type safe without any and casts.",
+          "If callers plug in different behavior through methods, that's an interface.",
+          "Start concrete, and add a type parameter when you would otherwise copy the code."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "What varies?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "t",
+              "label": "element type → generics",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "b",
+              "label": "behavior → interface",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "ex1",
+              "label": "Map, Set[T], Max",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "ex2",
+              "label": "io.Reader, http.Handler",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "t",
+              "to": "ex1",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "ex2",
+              "label": ""
+            }
+          ],
+          "caption": "Generics for the same algorithm over types; interfaces for different behavior."
+        }
+      }
+    },
+    {
+      "id": "gen-constraints",
+      "level": "senior",
+      "prompt": "Explain type constraints in Go, including comparable, union constraints and the ~ tilde.",
+      "keyPoints": [
+        {
+          "point": "A constraint is an interface that limits which types a type parameter accepts",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "constraint"
+          ]
+        },
+        {
+          "point": "comparable allows == and use as map keys",
+          "weight": 2,
+          "keywords": [
+            "comparable",
+            "==",
+            "map key"
+          ]
+        },
+        {
+          "point": "Union constraints list allowed types with |",
+          "weight": 2,
+          "keywords": [
+            "union",
+            "|"
+          ]
+        },
+        {
+          "point": "~T also accepts types whose underlying type is T",
+          "weight": 2,
+          "keywords": [
+            "~",
+            "underlying"
+          ]
+        }
+      ],
+      "modelAnswer": "A type parameter's constraint is an interface that defines what the type can do. `any` allows everything, `comparable` allows types that support == and can be map keys. Constraint interfaces can contain type sets: a union like `int | int64 | float64` restricts to those types so you can use operators like +. The tilde `~int` widens that to any type whose underlying type is int, such as `type Celsius int`. cmp.Ordered in the standard library is an example built this way.",
+      "followUp": "Why can't you use a union constraint as a regular variable type?",
+      "explanation": {
+        "steps": [
+          "A constraint is an interface that defines what a type parameter can do.",
+          "any allows every type; comparable allows == and map keys.",
+          "A union like int | float64 limits the type set so operators like + and < compile.",
+          "~int also admits named types whose underlying type is int, such as type Celsius int."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "any",
+              "label": "any",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "cmp",
+              "label": "comparable",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "ord",
+              "label": "cmp.Ordered (~int | ~string | ...)",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "int, Celsius",
+              "kind": "data",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "any",
+              "to": "cmp",
+              "label": "narrower"
+            },
+            {
+              "from": "cmp",
+              "to": "ord",
+              "label": "narrower"
+            },
+            {
+              "from": "ord",
+              "to": "i",
+              "label": "~ admits named types"
+            }
+          ],
+          "caption": "Each constraint narrows the type set, unlocking more operations."
+        }
+      }
+    },
+    {
+      "id": "gen-map",
+      "level": "mid",
+      "prompt": "Describe how you would write a generic Map function over slices. What does type inference do for you?",
+      "keyPoints": [
+        {
+          "point": "Signature with two type parameters, like func Map[T, U any](s []T, f func(T) U) []U",
+          "weight": 3,
+          "keywords": [
+            "[t, u any]",
+            "[t,u any]",
+            "type parameter",
+            "func map["
+          ]
+        },
+        {
+          "point": "Type inference works out T and U from the arguments, so callers don't write them",
+          "weight": 3,
+          "keywords": [
+            "infer"
+          ]
+        },
+        {
+          "point": "Preallocate the result slice with make and the input length",
+          "weight": 2,
+          "keywords": [
+            "make(",
+            "prealloc",
+            "capacity",
+            "len(s)"
+          ]
+        }
+      ],
+      "modelAnswer": "`func Map[T, U any](s []T, f func(T) U) []U { out := make([]U, 0, len(s)); for _, v := range s { out = append(out, f(v)) }; return out }`. Because the compiler infers T and U from the slice and the function argument, callers just write `Map(ids, strconv.Itoa)`. Preallocating with the input length avoids repeated growth. For common operations I would first check the slices and maps packages before writing my own.",
+      "followUp": "How would you write a generic Filter that avoids allocating when nothing is removed?",
+      "explanation": {
+        "steps": [
+          "Declare two type parameters: T for input elements, U for output elements.",
+          "The compiler infers T and U from the slice and the function you pass.",
+          "Allocate the result once with make([]U, 0, len(s)) and append.",
+          "Check the slices and maps packages first; many helpers already exist."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "in",
+              "label": "[]int{1,2,3}",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "f",
+              "label": "f: strconv.Itoa",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "m",
+              "label": "Map[T, U any]",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "out",
+              "label": "[]string{\"1\",\"2\",\"3\"}",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "in",
+              "to": "m",
+              "label": "T = int (inferred)"
+            },
+            {
+              "from": "f",
+              "to": "m",
+              "label": "U = string (inferred)"
+            },
+            {
+              "from": "m",
+              "to": "out",
+              "label": ""
+            }
+          ],
+          "caption": "Type inference fills in T and U from the arguments."
+        }
+      }
+    },
+    {
+      "id": "gen-generic-type",
+      "level": "mid",
+      "prompt": "How do you define a generic type, like a Stack[T], and what can't you do with methods on generic types?",
+      "keyPoints": [
+        {
+          "point": "Declare type Stack[T any] struct { items []T } with methods on *Stack[T]",
+          "weight": 3,
+          "keywords": [
+            "stack[t any]",
+            "[t any]",
+            "*stack[t]"
+          ]
+        },
+        {
+          "point": "Methods cannot declare their own type parameters",
+          "weight": 3,
+          "keywords": [
+            "methods cannot",
+            "no type parameters",
+            "own type parameter",
+            "can't have type parameters"
+          ]
+        },
+        {
+          "point": "Return the zero value with var zero T when empty",
+          "weight": 2,
+          "keywords": [
+            "var zero t",
+            "zero value"
+          ]
+        },
+        {
+          "point": "Use a package-level generic function when you need extra type parameters",
+          "weight": 2,
+          "keywords": [
+            "function",
+            "package-level",
+            "top-level"
+          ]
+        }
+      ],
+      "modelAnswer": "type Stack[T any] struct { items []T } declares a generic type, and methods are written on *Stack[T]: Push(v T) appends, Pop() (T, bool) returns var zero T, false when empty. The main limitation is that methods cannot declare their own type parameters, so you can't write func (s *Stack[T]) Map[U any](). When you need an extra type parameter, write a package-level generic function like Map[T, U any](s *Stack[T], f func(T) U) instead.",
+      "followUp": "How would you make Stack safe for concurrent use without changing its API?",
+      "explanation": {
+        "steps": [
+          "type Stack[T any] struct{ items []T }.",
+          "func (s *Stack[T]) Push(v T) { s.items = append(s.items, v) }.",
+          "Pop returns var zero T when empty.",
+          "Extra type parameters go on package-level functions, not methods."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "t",
+              "label": "Stack[T any]",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "Stack[int]",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "Stack[User]",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "p",
+              "label": "Push / Pop",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "t",
+              "to": "i",
+              "label": "instantiate"
+            },
+            {
+              "from": "t",
+              "to": "s",
+              "label": "instantiate"
+            },
+            {
+              "from": "i",
+              "to": "p",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "p",
+              "label": ""
+            }
+          ],
+          "caption": "One generic type, instantiated per element type."
+        }
+      }
+    },
+    {
+      "id": "gen-performance",
+      "level": "senior",
+      "prompt": "Do generics make Go code slower or faster? Explain how they're compiled.",
+      "keyPoints": [
+        {
+          "point": "Go uses GC shape stenciling with dictionaries, not full monomorphization",
+          "weight": 3,
+          "keywords": [
+            "stencil",
+            "dictionar",
+            "gc shape",
+            "shape"
+          ]
+        },
+        {
+          "point": "Types with the same shape, like all pointers, share one instantiation",
+          "weight": 3,
+          "keywords": [
+            "same shape",
+            "pointer",
+            "share"
+          ]
+        },
+        {
+          "point": "Method calls through a type parameter can be indirect and slower than concrete code",
+          "weight": 2,
+          "keywords": [
+            "indirect",
+            "slower",
+            "dictionary lookup"
+          ]
+        },
+        {
+          "point": "Measure with benchmarks before assuming",
+          "weight": 2,
+          "keywords": [
+            "benchmark",
+            "measure",
+            "profile"
+          ]
+        }
+      ],
+      "modelAnswer": "Go compiles generics with GC shape stenciling plus dictionaries, not full monomorphization. Types with the same GC shape, for example all pointer types, share one instantiation, and a runtime dictionary supplies type-specific information. Value types like int and float64 usually get their own copy and run as fast as hand-written code, but calling methods through a type parameter that's a pointer or interface can go through the dictionary indirectly and be slower than concrete code. So generics are usually fine, but benchmark hot paths before assuming either way.",
+      "followUp": "Why can a generic function over interface types be slower than one taking the interface directly?",
+      "explanation": {
+        "steps": [
+          "The compiler groups type arguments by memory shape.",
+          "Each shape gets one compiled copy.",
+          "A dictionary passes per-type details at runtime.",
+          "Measure: value types are usually as fast as concrete code."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "f",
+              "label": "func Sum[T Number]",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "int, int64 → own copies",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "*A, *B → one shared copy",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "d",
+              "label": "+ dictionary",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "f",
+              "to": "i",
+              "label": "stenciled"
+            },
+            {
+              "from": "f",
+              "to": "p",
+              "label": "same GC shape"
+            },
+            {
+              "from": "p",
+              "to": "d",
+              "label": "type info at runtime"
+            }
+          ],
+          "caption": "Shape stenciling: fast for values, dictionary lookups for shared shapes."
+        }
+      }
+    },
+    {
+      "id": "gen-comparable-keys",
+      "level": "mid",
+      "prompt": "Write (describe) a generic Set type. Which constraint do you need and why?",
+      "keyPoints": [
+        {
+          "point": "type Set[T comparable] map[T]struct{}",
+          "weight": 3,
+          "keywords": [
+            "comparable",
+            "map[t]struct{}"
+          ]
+        },
+        {
+          "point": "comparable is required because map keys must support ==",
+          "weight": 3,
+          "keywords": [
+            "map key",
+            "==",
+            "equality"
+          ]
+        },
+        {
+          "point": "struct{} values take no memory",
+          "weight": 2,
+          "keywords": [
+            "struct{}",
+            "no memory",
+            "zero bytes",
+            "empty struct"
+          ]
+        },
+        {
+          "point": "Methods like Add, Has, Delete",
+          "weight": 2,
+          "keywords": [
+            "add",
+            "has",
+            "contains",
+            "delete"
+          ]
+        }
+      ],
+      "modelAnswer": "type Set[T comparable] map[T]struct{} works because map keys must support ==, which is exactly what the comparable constraint guarantees; any wouldn't compile. Using struct{} as the value type takes zero bytes. Give it methods like Add(v T) { s[v] = struct{}{} }, Has(v T) bool { _, ok := s[v]; return ok }, and Delete. You could add Union and Intersect as functions, and since Go 1.23 an All() iterator.",
+      "followUp": "Why can't a []int be an element of this Set?",
+      "explanation": {
+        "steps": [
+          "Map keys need ==, so T must be comparable.",
+          "Values are struct{}, which costs no memory.",
+          "Add writes s[v] = struct{}{}.",
+          "Has uses the comma-ok lookup."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s",
+              "label": "Set[string]",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "Add(\"go\")",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "h",
+              "label": "Has(\"go\") → true",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "m",
+              "label": "map[string]struct{}",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "m",
+              "label": "s[v] = struct{}{}"
+            },
+            {
+              "from": "h",
+              "to": "m",
+              "label": "_, ok := s[v]"
+            }
+          ],
+          "caption": "A set is a map with empty-struct values and comparable keys."
+        }
+      }
+    },
+    {
+      "id": "gen-iterators",
+      "level": "senior",
+      "prompt": "What are range-over-func iterators (Go 1.23), and how would you expose one from a collection?",
+      "keyPoints": [
+        {
+          "point": "An iterator is a function like func(yield func(V) bool), the iter.Seq type",
+          "weight": 3,
+          "keywords": [
+            "iter.seq",
+            "yield",
+            "func(yield"
+          ]
+        },
+        {
+          "point": "for range calls yield for each element, and yield returns false when the loop breaks",
+          "weight": 3,
+          "keywords": [
+            "returns false",
+            "break",
+            "stop"
+          ]
+        },
+        {
+          "point": "The collection returns an iterator from a method like All()",
+          "weight": 2,
+          "keywords": [
+            "all()",
+            "method",
+            "returns"
+          ]
+        },
+        {
+          "point": "Iterators avoid allocating a slice of all elements",
+          "weight": 2,
+          "keywords": [
+            "allocat",
+            "lazy",
+            "without building"
+          ]
+        }
+      ],
+      "modelAnswer": "Since Go 1.23, for range can loop over a function of the form func(yield func(V) bool), which the iter package names iter.Seq[V] (and iter.Seq2[K, V] for pairs). Your collection exposes a method like All() iter.Seq[T] that returns a function walking the elements and calling yield(v) for each. If yield returns false, because the loop hit break or return, the iterator must stop immediately. It's lazy, so callers can stream elements without building a slice of everything.",
+      "followUp": "What bug happens if the iterator ignores yield's return value?",
+      "explanation": {
+        "steps": [
+          "All() returns func(yield func(T) bool).",
+          "Inside, walk the items and call yield(v).",
+          "If yield returns false, return right away.",
+          "for v := range set.All() { ... } drives it."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "loop",
+              "label": "for v := range s.All()",
+              "kind": "func"
+            },
+            {
+              "id": "it",
+              "label": "iterator func",
+              "kind": "func"
+            }
+          ],
+          "messages": [
+            {
+              "from": "loop",
+              "to": "it",
+              "label": "start"
+            },
+            {
+              "from": "it",
+              "to": "loop",
+              "label": "yield(a) → body runs"
+            },
+            {
+              "from": "it",
+              "to": "loop",
+              "label": "yield(b) → body hits break"
+            },
+            {
+              "from": "loop",
+              "to": "it",
+              "label": "yield returns false"
+            },
+            {
+              "from": "it",
+              "to": "it",
+              "label": "stop immediately"
+            }
+          ],
+          "caption": "The loop body runs inside yield; false means stop."
+        }
+      }
+    }
+  ]
+}

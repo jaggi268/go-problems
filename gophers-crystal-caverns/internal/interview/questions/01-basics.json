@@ -1,0 +1,1443 @@
+{
+  "topic": {
+    "id": "basics",
+    "name": "Go Tour basics",
+    "reference": "go.dev/tour: Basics, Flow control, More types"
+  },
+  "questions": [
+    {
+      "id": "basics-zero-values",
+      "level": "junior",
+      "prompt": "What are zero values in Go? Give examples, and explain why they matter when you design a struct.",
+      "keyPoints": [
+        {
+          "point": "Every variable is initialized to its type's zero value when not set explicitly",
+          "weight": 3,
+          "keywords": [
+            "zero value",
+            "initialized",
+            "default"
+          ]
+        },
+        {
+          "point": "Examples: 0 for numbers, false for bool, \"\" for string, nil for pointers, slices, maps, channels, funcs and interfaces",
+          "weight": 3,
+          "keywords": [
+            "nil",
+            "false",
+            "empty string",
+            "\"\""
+          ]
+        },
+        {
+          "point": "Design types so the zero value is useful, like sync.Mutex or bytes.Buffer",
+          "weight": 2,
+          "keywords": [
+            "useful",
+            "sync.mutex",
+            "bytes.buffer",
+            "ready to use"
+          ]
+        },
+        {
+          "point": "A nil map can be read but writing to it panics",
+          "weight": 2,
+          "keywords": [
+            "nil map",
+            "panic"
+          ]
+        }
+      ],
+      "modelAnswer": "Go never leaves memory uninitialized: a variable without an explicit value gets its type's zero value. Numbers are 0, bool is false, string is \"\", and pointers, slices, maps, channels, functions and interfaces are nil. Structs get the zero value of each field. Idiomatic types make the zero value useful, so var mu sync.Mutex or var buf bytes.Buffer is ready to use without a constructor. The classic trap is the nil map: reading returns zero values, but writing to it panics, so maps need make or a literal.",
+      "followUp": "Why is a nil slice safe to append to but a nil map unsafe to write to?",
+      "explanation": {
+        "steps": [
+          "Declaring var x T without a value fills x with T's zero value.",
+          "Each type has its own zero: 0, false, \"\", or nil for reference-like types.",
+          "A struct's zero value is every field at its zero value.",
+          "Good APIs make that zero value work, like sync.Mutex.",
+          "Exception to remember: a nil map panics on write; use make."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "int",
+              "label": "int → 0",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "bool → false",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "string → \"\"",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "*T, []T, map, chan → nil",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "st",
+              "label": "struct → each field zero",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "m",
+              "label": "nil map write → panic",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "p",
+              "to": "m",
+              "label": "careful",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Zero values by type, and the nil map trap."
+        }
+      }
+    },
+    {
+      "id": "basics-slices",
+      "level": "mid",
+      "prompt": "How does a slice work internally, and what happens when you append beyond its capacity?",
+      "keyPoints": [
+        {
+          "point": "A slice is a header with a pointer to an underlying array, a length and a capacity",
+          "weight": 3,
+          "keywords": [
+            "pointer",
+            "header",
+            "underlying array",
+            "backing array"
+          ]
+        },
+        {
+          "point": "append within capacity writes into the same backing array",
+          "weight": 2,
+          "keywords": [
+            "same backing",
+            "same array",
+            "within capacity",
+            "shares"
+          ]
+        },
+        {
+          "point": "Beyond capacity, append allocates a bigger array and copies the elements",
+          "weight": 3,
+          "keywords": [
+            "allocat",
+            "copies",
+            "copy",
+            "new array",
+            "grow"
+          ]
+        },
+        {
+          "point": "Two slices sharing an array can see each other's writes, so always use append's return value",
+          "weight": 2,
+          "keywords": [
+            "alias",
+            "see each other",
+            "return value",
+            "s = append"
+          ]
+        }
+      ],
+      "modelAnswer": "A slice value is a small header: a pointer to an underlying array, a length, and a capacity. Slicing creates a new header over the same backing array, so slices can share memory. append writes into the same backing array while length is below capacity. When capacity runs out, append allocates a larger array (roughly doubling for small slices), copies the elements, and returns a header pointing at the new array. That's why you must write s = append(s, x), and why two slices that share an array can unexpectedly see each other's writes until one of them grows.",
+      "followUp": "How would you copy a slice so the copy never aliases the original?",
+      "explanation": {
+        "steps": [
+          "A slice is three words: pointer, len, cap.",
+          "b := a[1:3] makes a new header over the same backing array.",
+          "append with room left writes into that same array, visible through every slice sharing it.",
+          "append with no room allocates a bigger array, copies, and returns a new header.",
+          "So always assign the result: s = append(s, v)."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "h",
+              "label": "slice header {ptr, len=3, cap=4}",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "arr",
+              "label": "array [a b c _]",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "h2",
+              "label": "after append x2: {ptr', len=5, cap=8}",
+              "kind": "data",
+              "col": 0,
+              "row": 3
+            },
+            {
+              "id": "arr2",
+              "label": "new array [a b c d e _ _ _]",
+              "kind": "store",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "h",
+              "to": "arr",
+              "label": "ptr"
+            },
+            {
+              "from": "h2",
+              "to": "arr2",
+              "label": "ptr'"
+            },
+            {
+              "from": "arr",
+              "to": "arr2",
+              "label": "copy when cap exceeded",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Within capacity append reuses the array; beyond it, Go allocates and copies."
+        }
+      }
+    },
+    {
+      "id": "basics-maps",
+      "level": "mid",
+      "prompt": "Explain how maps behave in Go: iteration order, concurrent access, and checking whether a key exists.",
+      "keyPoints": [
+        {
+          "point": "Iteration order is not specified and is randomized",
+          "weight": 2,
+          "keywords": [
+            "random",
+            "order",
+            "not guaranteed",
+            "unordered"
+          ]
+        },
+        {
+          "point": "Use the comma-ok form v, ok := m[k] to tell a missing key from a zero value",
+          "weight": 3,
+          "keywords": [
+            "comma ok",
+            "comma-ok",
+            ", ok",
+            "ok :="
+          ]
+        },
+        {
+          "point": "Maps are not safe for concurrent writes; use a mutex or sync.Map",
+          "weight": 3,
+          "keywords": [
+            "concurrent",
+            "mutex",
+            "sync.map",
+            "not safe"
+          ]
+        },
+        {
+          "point": "Concurrent map writes crash the program with a fatal error",
+          "weight": 1,
+          "keywords": [
+            "fatal",
+            "crash",
+            "panic"
+          ]
+        }
+      ],
+      "modelAnswer": "Maps are hash tables whose iteration order is deliberately randomized, so never depend on it; sort the keys if you need a stable order. Reading a missing key returns the zero value, so use the comma-ok form v, ok := m[k] to tell absence from a stored zero. Maps are not safe for concurrent use: concurrent writes, or a write during a read, trigger a fatal error that crashes the program. Protect a shared map with a sync.Mutex or RWMutex, or use sync.Map for append-mostly caches with many readers.",
+      "followUp": "When is sync.Map a better choice than a map with a mutex?",
+      "explanation": {
+        "steps": [
+          "m[k] on a missing key returns the zero value, so it looks like a stored 0.",
+          "v, ok := m[k] tells you whether the key is really there.",
+          "range over a map visits keys in random order; sort keys if order matters.",
+          "Two goroutines writing the same map is a fatal error, so guard it with a mutex."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g1",
+              "label": "goroutine A",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "g2",
+              "label": "goroutine B",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "mu",
+              "label": "sync.Mutex",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "map[string]int",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "ok",
+              "label": "v, ok := m[k]",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "g1",
+              "to": "mu",
+              "label": "Lock"
+            },
+            {
+              "from": "g2",
+              "to": "mu",
+              "label": "Lock (waits)",
+              "style": "dashed"
+            },
+            {
+              "from": "mu",
+              "to": "m",
+              "label": "one writer at a time"
+            },
+            {
+              "from": "m",
+              "to": "ok",
+              "label": "comma-ok lookup"
+            }
+          ],
+          "caption": "Guard shared maps; use comma-ok to detect missing keys."
+        }
+      }
+    },
+    {
+      "id": "basics-defer",
+      "level": "mid",
+      "prompt": "How does defer work? When are the arguments evaluated, and in what order do deferred calls run?",
+      "keyPoints": [
+        {
+          "point": "Deferred calls run when the surrounding function returns, including on panic",
+          "weight": 3,
+          "keywords": [
+            "return",
+            "exits",
+            "panic",
+            "function ends"
+          ]
+        },
+        {
+          "point": "Arguments are evaluated when the defer statement runs, not when the call executes",
+          "weight": 3,
+          "keywords": [
+            "evaluated",
+            "immediately",
+            "at the defer",
+            "when defer"
+          ]
+        },
+        {
+          "point": "Multiple defers run in last-in, first-out order",
+          "weight": 2,
+          "keywords": [
+            "lifo",
+            "last-in",
+            "last in",
+            "reverse",
+            "stack"
+          ]
+        },
+        {
+          "point": "A deferred closure can modify named return values",
+          "weight": 2,
+          "keywords": [
+            "named return",
+            "named result",
+            "closure"
+          ]
+        }
+      ],
+      "modelAnswer": "defer schedules a call to run when the surrounding function returns, whether it returns normally or because of a panic, which makes it ideal for Close and Unlock. The deferred function's arguments are evaluated immediately when the defer statement executes, not later. Several defers run in LIFO order, like a stack. Because a deferred closure runs after the return value is set, it can read and modify named return values, which is how you add context to an error in one place. Avoid defer inside long loops, since nothing runs until the function exits.",
+      "followUp": "What's wrong with calling defer f.Close() inside a loop over thousands of files?",
+      "explanation": {
+        "steps": [
+          "defer pushes a call onto a per-function stack.",
+          "Its arguments are evaluated right now, at the defer line.",
+          "When the function returns or panics, the stack unwinds: last deferred runs first.",
+          "A deferred closure sees named results and can change them."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "f",
+              "label": "func body",
+              "kind": "func"
+            },
+            {
+              "id": "st",
+              "label": "defer stack",
+              "kind": "store"
+            }
+          ],
+          "messages": [
+            {
+              "from": "f",
+              "to": "st",
+              "label": "defer A(x=1)  (x captured now)"
+            },
+            {
+              "from": "f",
+              "to": "st",
+              "label": "defer B()"
+            },
+            {
+              "from": "f",
+              "to": "f",
+              "label": "return"
+            },
+            {
+              "from": "st",
+              "to": "f",
+              "label": "B() runs first"
+            },
+            {
+              "from": "st",
+              "to": "f",
+              "label": "then A(1)"
+            }
+          ],
+          "caption": "Arguments are captured at the defer line; calls run in reverse order on return."
+        }
+      }
+    },
+    {
+      "id": "basics-closures",
+      "level": "mid",
+      "prompt": "What is a closure in Go? Explain the classic loop variable bug and whether it still exists in Go 1.22+.",
+      "keyPoints": [
+        {
+          "point": "A closure is a function value that captures variables from its surrounding scope by reference",
+          "weight": 3,
+          "keywords": [
+            "captur",
+            "surrounding scope",
+            "by reference",
+            "function value"
+          ]
+        },
+        {
+          "point": "Before Go 1.22, loop variables were shared across iterations, so goroutines saw the last value",
+          "weight": 3,
+          "keywords": [
+            "shared",
+            "last value",
+            "same variable",
+            "one variable"
+          ]
+        },
+        {
+          "point": "Since Go 1.22 each iteration gets a fresh variable",
+          "weight": 3,
+          "keywords": [
+            "1.22",
+            "per-iteration",
+            "each iteration",
+            "fresh"
+          ]
+        },
+        {
+          "point": "The old fix was shadowing (v := v) or passing it as an argument",
+          "weight": 1,
+          "keywords": [
+            "v := v",
+            "argument",
+            "shadow"
+          ]
+        }
+      ],
+      "modelAnswer": "A closure is a function value that captures variables from its surrounding scope by reference, so it sees later changes and can keep them alive. Before Go 1.22, a for loop declared one variable shared by every iteration, so goroutines or funcs created in the loop often all saw the last value. The fix was shadowing with v := v or passing v as an argument. Since Go 1.22, with the module's go version at 1.22 or later, each iteration gets a fresh variable, so the bug is gone for new code, but you still meet it in older modules.",
+      "followUp": "How does the go line in go.mod decide which loop semantics apply?",
+      "explanation": {
+        "steps": [
+          "A closure references variables; it does not copy them.",
+          "Old loops had one i reused every iteration.",
+          "Goroutines started in the loop read i later, after it reached its final value.",
+          "Go 1.22 gives every iteration its own i, so each closure captures a different variable."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "old",
+              "label": "Go ≤1.21: one i",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "closure 1",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "closure 2",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "closure 3",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "new",
+              "label": "Go 1.22+: i per iteration",
+              "kind": "store",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "old",
+              "label": "reads i=3"
+            },
+            {
+              "from": "b",
+              "to": "old",
+              "label": "reads i=3"
+            },
+            {
+              "from": "c",
+              "to": "old",
+              "label": "reads i=3"
+            }
+          ],
+          "caption": "Before 1.22 every closure shared one loop variable."
+        }
+      }
+    },
+    {
+      "id": "basics-pointers",
+      "level": "junior",
+      "prompt": "When do you use a pointer in Go instead of a value? Cover method receivers too.",
+      "keyPoints": [
+        {
+          "point": "Use a pointer when the function must modify the caller's value",
+          "weight": 3,
+          "keywords": [
+            "modify",
+            "mutate",
+            "change the caller"
+          ]
+        },
+        {
+          "point": "Use a pointer to avoid copying large structs",
+          "weight": 2,
+          "keywords": [
+            "copy",
+            "large",
+            "copying"
+          ]
+        },
+        {
+          "point": "Pointer receivers when methods mutate state or the struct holds a mutex; keep receivers consistent",
+          "weight": 3,
+          "keywords": [
+            "pointer receiver",
+            "mutex",
+            "consistent"
+          ]
+        },
+        {
+          "point": "Go has no pointer arithmetic and the garbage collector keeps pointed-to values alive",
+          "weight": 1,
+          "keywords": [
+            "pointer arithmetic",
+            "garbage",
+            "escape"
+          ]
+        }
+      ],
+      "modelAnswer": "Go passes everything by value, so a function gets a copy. Use a pointer when the function must modify the caller's value, when the struct is large enough that copying is wasteful, or when the value must not be copied at all, such as a struct containing a sync.Mutex. For methods, use a pointer receiver when the method mutates state or the type is large, and keep receivers consistent across a type. Small immutable values like time.Time work well as values. Go has no pointer arithmetic, and the garbage collector keeps anything a pointer refers to alive, even if it escapes to the heap.",
+      "followUp": "Why must a struct containing a sync.Mutex never be copied?",
+      "explanation": {
+        "steps": [
+          "Calling f(v) copies v; changes inside f don't reach the caller.",
+          "Calling f(&v) copies the address, so f can change the original.",
+          "Methods that change state need pointer receivers for the same reason.",
+          "Pick one receiver kind per type to keep method sets predictable."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "v",
+              "label": "user (value)",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "fv",
+              "label": "rename(u User)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "cp",
+              "label": "copy changed, caller unchanged",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "&user",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "fp",
+              "label": "rename(u *User)",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "orig",
+              "label": "caller's user changed",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "v",
+              "to": "fv",
+              "label": "copy"
+            },
+            {
+              "from": "fv",
+              "to": "cp",
+              "label": ""
+            },
+            {
+              "from": "p",
+              "to": "fp",
+              "label": "address"
+            },
+            {
+              "from": "fp",
+              "to": "orig",
+              "label": ""
+            }
+          ],
+          "caption": "Values are copied; pointers let a function change the original."
+        }
+      }
+    },
+    {
+      "id": "basics-strings",
+      "level": "mid",
+      "prompt": "How are strings represented in Go? What's the difference between a byte and a rune, and how does range over a string behave?",
+      "keyPoints": [
+        {
+          "point": "A string is an immutable sequence of bytes, usually UTF-8",
+          "weight": 3,
+          "keywords": [
+            "immutable",
+            "bytes",
+            "utf-8",
+            "utf8"
+          ]
+        },
+        {
+          "point": "A byte is uint8; a rune is int32 holding a Unicode code point",
+          "weight": 3,
+          "keywords": [
+            "rune",
+            "int32",
+            "code point",
+            "uint8"
+          ]
+        },
+        {
+          "point": "range over a string decodes UTF-8 and yields runes with their byte offsets",
+          "weight": 3,
+          "keywords": [
+            "range",
+            "decod",
+            "byte offset",
+            "index"
+          ]
+        },
+        {
+          "point": "len returns bytes, not characters; use strings.Builder to concatenate efficiently",
+          "weight": 1,
+          "keywords": [
+            "len",
+            "strings.builder",
+            "utf8.runecount"
+          ]
+        }
+      ],
+      "modelAnswer": "A Go string is an immutable sequence of bytes, conventionally UTF-8. A byte is an alias for uint8, while a rune is an alias for int32 holding one Unicode code point. Indexing s[i] gives a byte, and len(s) counts bytes, so \"héllo\" has length 6. range over a string decodes UTF-8 and yields each rune with its starting byte index. Use utf8.RuneCountInString to count characters, []rune(s) to work per character, and strings.Builder to build strings without repeated allocation.",
+      "followUp": "What happens when range meets invalid UTF-8?",
+      "explanation": {
+        "steps": [
+          "A string is read-only bytes.",
+          "\"é\" is two bytes in UTF-8, so len counts 2 for it.",
+          "s[i] gives one byte, which may be half a character.",
+          "for i, r := range s decodes each rune and gives its byte index."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s",
+              "label": "\"hé!\"",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "b",
+              "label": "bytes: 68 C3 A9 21",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "r",
+              "label": "runes: h é !",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "len",
+              "label": "len = 4",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "rng",
+              "label": "range: (0,h) (1,é) (3,!)",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "s",
+              "to": "b",
+              "label": "storage"
+            },
+            {
+              "from": "s",
+              "to": "r",
+              "label": "decoded"
+            },
+            {
+              "from": "b",
+              "to": "len",
+              "label": ""
+            },
+            {
+              "from": "r",
+              "to": "rng",
+              "label": ""
+            }
+          ],
+          "caption": "Bytes are storage; runes are decoded characters."
+        }
+      }
+    },
+    {
+      "id": "basics-switch",
+      "level": "junior",
+      "prompt": "How is Go's switch different from C or Java's? Mention fallthrough and switch without a condition.",
+      "keyPoints": [
+        {
+          "point": "Cases break automatically; there is no implicit fallthrough",
+          "weight": 3,
+          "keywords": [
+            "break automatically",
+            "no fallthrough",
+            "implicit",
+            "automatically"
+          ]
+        },
+        {
+          "point": "fallthrough is an explicit keyword to continue to the next case",
+          "weight": 2,
+          "keywords": [
+            "fallthrough"
+          ]
+        },
+        {
+          "point": "A switch with no expression acts like if/else-if chains with boolean cases",
+          "weight": 3,
+          "keywords": [
+            "no expression",
+            "switch true",
+            "no condition",
+            "if-else",
+            "if/else"
+          ]
+        },
+        {
+          "point": "Cases can list several values and need not be constants",
+          "weight": 2,
+          "keywords": [
+            "several values",
+            "comma",
+            "not constants",
+            "any expression"
+          ]
+        }
+      ],
+      "modelAnswer": "In Go each case ends automatically, so there is no accidental fallthrough and no break needed; if you really want to continue into the next case you write fallthrough explicitly. Cases can list several values separated by commas, and they can be any expression, not just constants. A switch with no condition is switch true, which makes it a clean replacement for long if/else-if chains. There is also the type switch, switch v := x.(type), for interfaces.",
+      "followUp": "When would you use a labeled break inside a switch in a for loop?",
+      "explanation": {
+        "steps": [
+          "Go evaluates cases top to bottom and runs the first match.",
+          "After that case the switch ends, no break needed.",
+          "fallthrough must be written explicitly to continue.",
+          "switch { case x < 0: ... case x == 0: ... } replaces an if/else chain."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "sw",
+              "label": "switch {",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "case x < 0",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "case x == 0",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "default",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "end",
+              "label": "done (no fallthrough)",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "sw",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "sw",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "sw",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "end",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "end",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "end",
+              "label": ""
+            }
+          ],
+          "caption": "First matching case runs, then the switch ends."
+        }
+      }
+    },
+    {
+      "id": "basics-methods-values",
+      "level": "mid",
+      "prompt": "Can you call a pointer-receiver method on a value? When does Go take the address automatically, and when can't it?",
+      "keyPoints": [
+        {
+          "point": "Go automatically takes &v when calling a pointer method on an addressable variable",
+          "weight": 3,
+          "keywords": [
+            "automatic",
+            "addressable",
+            "&v",
+            "takes the address"
+          ]
+        },
+        {
+          "point": "It can't for non-addressable values like map elements or return values",
+          "weight": 3,
+          "keywords": [
+            "map element",
+            "not addressable",
+            "non-addressable",
+            "return value"
+          ]
+        },
+        {
+          "point": "Interface satisfaction does not get this help: a T value in an interface lacks pointer methods",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "method set"
+          ]
+        }
+      ],
+      "modelAnswer": "If v is an addressable variable, v.Scale() on a pointer-receiver method is shorthand for (&v).Scale(), so it just works. Go can't do this for non-addressable values, such as map elements (m[k].Scale() fails), function return values, or constants. The automatic address-taking also doesn't apply to interfaces: storing a T value in an interface only brings T's method set, which excludes pointer-receiver methods, so the value doesn't satisfy that interface; you must store &v.",
+      "followUp": "Why are map elements not addressable?",
+      "explanation": {
+        "steps": [
+          "v.Scale() with v a variable: Go rewrites it as (&v).Scale().",
+          "m[k].Scale(): a map element has no stable address, so it's a compile error.",
+          "var s Shape = v only copies T's method set, which lacks pointer methods.",
+          "Store &v in the interface instead."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "v",
+              "label": "var v Vertex",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "ok",
+              "label": "v.Scale() → (&v).Scale()",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "m",
+              "label": "m[k] (map element)",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "bad",
+              "label": "m[k].Scale() → compile error",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "v",
+              "to": "ok",
+              "label": "addressable"
+            },
+            {
+              "from": "m",
+              "to": "bad",
+              "label": "not addressable",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Automatic & works only on addressable values."
+        }
+      }
+    },
+    {
+      "id": "basics-embedding",
+      "level": "mid",
+      "prompt": "What is struct embedding in Go, and how is it different from inheritance?",
+      "keyPoints": [
+        {
+          "point": "Embedding puts a type inside a struct without a field name, promoting its fields and methods",
+          "weight": 3,
+          "keywords": [
+            "promot",
+            "without a field name",
+            "anonymous field",
+            "embedded"
+          ]
+        },
+        {
+          "point": "It is composition, not inheritance: no subtype relationship and no virtual dispatch",
+          "weight": 3,
+          "keywords": [
+            "composition",
+            "not inheritance",
+            "no subtype",
+            "virtual"
+          ]
+        },
+        {
+          "point": "The outer type can shadow a promoted method by defining its own",
+          "weight": 2,
+          "keywords": [
+            "shadow",
+            "override",
+            "own method"
+          ]
+        },
+        {
+          "point": "Embedding an interface or type can make the outer type satisfy an interface",
+          "weight": 2,
+          "keywords": [
+            "satisf",
+            "interface"
+          ]
+        }
+      ],
+      "modelAnswer": "Embedding places a type inside a struct without a field name, and the embedded type's fields and methods are promoted, so outer.Method() works. It is composition, not inheritance: the outer type is not a subtype of the embedded one, you can't pass it where the inner type is expected, and there is no virtual dispatch; a promoted method always runs with the inner value as receiver. The outer type can shadow a promoted method by defining its own. Promoted methods do count toward the method set, so embedding can make the outer type satisfy an interface.",
+      "followUp": "What goes wrong if you embed sync.Mutex in an exported struct?",
+      "explanation": {
+        "steps": [
+          "type Logger struct{ *log.Logger; prefix string } embeds without a name.",
+          "l.Println works because Println is promoted.",
+          "Inside Println the receiver is the inner *log.Logger, not Logger.",
+          "Define Logger.Println to shadow it; there's still no polymorphism."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "outer",
+              "label": "Server",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "inner",
+              "label": "embedded *log.Logger",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "call",
+              "label": "srv.Println(...)",
+              "kind": "func",
+              "col": 0,
+              "row": 3
+            },
+            {
+              "id": "recv",
+              "label": "runs with inner receiver",
+              "kind": "func",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "outer",
+              "to": "inner",
+              "label": "promotes methods"
+            },
+            {
+              "from": "call",
+              "to": "recv",
+              "label": "forwarded"
+            }
+          ],
+          "caption": "Embedding forwards calls; it is composition, not inheritance."
+        }
+      }
+    },
+    {
+      "id": "basics-const-iota",
+      "level": "junior",
+      "prompt": "What is iota, and how would you build an enum-like type in Go?",
+      "keyPoints": [
+        {
+          "point": "iota is a counter in a const block that starts at 0 and increments per line",
+          "weight": 3,
+          "keywords": [
+            "counter",
+            "starts at 0",
+            "increment",
+            "const block"
+          ]
+        },
+        {
+          "point": "Define a named type like type Color int and constants of that type",
+          "weight": 3,
+          "keywords": [
+            "named type",
+            "type color",
+            "type status",
+            "typed constant"
+          ]
+        },
+        {
+          "point": "Add a String method for readable output",
+          "weight": 2,
+          "keywords": [
+            "string()",
+            "stringer",
+            "string method"
+          ]
+        },
+        {
+          "point": "Reserve the zero value for unknown or invalid",
+          "weight": 2,
+          "keywords": [
+            "zero value",
+            "unknown",
+            "invalid"
+          ]
+        }
+      ],
+      "modelAnswer": "iota is a counter available inside a const block: it starts at 0 and increments on each line, so it generates sequential values. An enum is a named type, type Status int, with constants StatusUnknown Status = iota, StatusActive, StatusDisabled. Reserving the zero value for Unknown means an uninitialized field is obviously invalid. Add a String method (or use the stringer tool) for readable logs, and expressions like 1 << iota give bit flags.",
+      "followUp": "How would you validate a Status value coming from JSON?",
+      "explanation": {
+        "steps": [
+          "const ( A = iota; B; C ) gives 0, 1, 2.",
+          "Give them a named type so the compiler catches mix-ups.",
+          "Make the zero value mean unknown.",
+          "Add String() for printing."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "const ( ... )",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "u",
+              "label": "StatusUnknown = iota → 0",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "a",
+              "label": "StatusActive → 1",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "d",
+              "label": "StatusDisabled → 2",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "s",
+              "label": "String() → \"active\"",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "u",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "d",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "s",
+              "label": ""
+            }
+          ],
+          "caption": "iota counts lines in a const block."
+        }
+      }
+    },
+    {
+      "id": "basics-new-make",
+      "level": "junior",
+      "prompt": "What's the difference between new and make?",
+      "keyPoints": [
+        {
+          "point": "new(T) allocates a zeroed T and returns *T",
+          "weight": 3,
+          "keywords": [
+            "new(t)",
+            "returns *t",
+            "pointer",
+            "zeroed"
+          ]
+        },
+        {
+          "point": "make only creates slices, maps and channels, returning an initialized value, not a pointer",
+          "weight": 3,
+          "keywords": [
+            "slices, maps",
+            "slice",
+            "map",
+            "channel",
+            "initialized"
+          ]
+        },
+        {
+          "point": "A nil map from new is unusable for writes; make builds the internal structure",
+          "weight": 2,
+          "keywords": [
+            "internal",
+            "ready",
+            "nil map",
+            "usable"
+          ]
+        }
+      ],
+      "modelAnswer": "new(T) allocates zeroed storage for any type T and returns a pointer *T. make works only for slices, maps and channels: it initializes their internal data structures (the backing array, the hash table, the channel buffer) and returns the value itself, not a pointer. new(map[string]int) gives a pointer to a nil map that panics on write, while make(map[string]int) is ready to use. In practice composite literals like &T{} are more common than new.",
+      "followUp": "Why does make return a value rather than a pointer?",
+      "explanation": {
+        "steps": [
+          "new(T): zeroed memory, gives back *T.",
+          "make(T, ...): only slice, map or chan, builds internals, gives back T.",
+          "A map from new is nil inside; a map from make works."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "n",
+              "label": "new(User)",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "np",
+              "label": "*User → zeroed User",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "m",
+              "label": "make(map[string]int)",
+              "kind": "func",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "mv",
+              "label": "ready map",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "n",
+              "to": "np",
+              "label": ""
+            },
+            {
+              "from": "m",
+              "to": "mv",
+              "label": "initialized"
+            }
+          ],
+          "caption": "new gives a pointer to zero; make builds slices, maps and channels."
+        }
+      }
+    },
+    {
+      "id": "basics-errors-values",
+      "level": "junior",
+      "prompt": "Go has no exceptions. How do you handle errors, and when is panic appropriate?",
+      "keyPoints": [
+        {
+          "point": "Functions return an error as the last result and callers check if err != nil",
+          "weight": 3,
+          "keywords": [
+            "err != nil",
+            "last result",
+            "return an error",
+            "error value"
+          ]
+        },
+        {
+          "point": "Errors are values you can wrap, compare and inspect",
+          "weight": 2,
+          "keywords": [
+            "values",
+            "wrap",
+            "errors.is"
+          ]
+        },
+        {
+          "point": "panic is for unrecoverable programmer errors, not normal failures",
+          "weight": 3,
+          "keywords": [
+            "unrecoverable",
+            "programmer error",
+            "bug",
+            "impossible"
+          ]
+        },
+        {
+          "point": "recover in a deferred function can stop a panic, for example at a server boundary",
+          "weight": 2,
+          "keywords": [
+            "recover",
+            "defer"
+          ]
+        }
+      ],
+      "modelAnswer": "Go treats errors as values: functions return an error as the last result, and callers check if err != nil right away, adding context and returning it. That keeps failure paths explicit. panic is for truly unrecoverable situations and programmer errors, like an impossible state or a nil dereference, not for expected failures such as a missing file. A deferred function can call recover to stop a panic, which servers do at request boundaries so one bad request doesn't crash the process.",
+      "followUp": "Why does net/http recover panics in handlers, and is that a good thing?",
+      "explanation": {
+        "steps": [
+          "Return (result, error); the caller checks err first.",
+          "Add context and pass it up, or handle it.",
+          "Panic only for bugs and impossible states.",
+          "recover() inside defer can stop a panic at a boundary."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "f",
+              "label": "os.Open(name)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "ok",
+              "label": "file, nil",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "err",
+              "label": "nil, err",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "h",
+              "label": "if err != nil { return fmt.Errorf(...) }",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "f",
+              "to": "ok",
+              "label": "success"
+            },
+            {
+              "from": "f",
+              "to": "err",
+              "label": "failure"
+            },
+            {
+              "from": "err",
+              "to": "h",
+              "label": ""
+            }
+          ],
+          "caption": "Errors are ordinary return values you check."
+        }
+      }
+    }
+  ]
+}

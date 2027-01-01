@@ -1,0 +1,2099 @@
+{
+  "topic": {
+    "id": "concurrency",
+    "name": "Concurrency",
+    "reference": ".agents/skills/golang-pro/references/concurrency.md"
+  },
+  "questions": [
+    {
+      "id": "conc-channels",
+      "level": "mid",
+      "prompt": "What is the difference between a buffered and an unbuffered channel, and when would you choose each?",
+      "keyPoints": [
+        {
+          "point": "An unbuffered send blocks until a receiver takes the value, so it synchronizes both goroutines",
+          "weight": 3,
+          "keywords": [
+            "synchron",
+            "rendezvous",
+            "handoff",
+            "hand-off",
+            "until a receiver",
+            "until the receiver",
+            "both ready",
+            "blocks until"
+          ]
+        },
+        {
+          "point": "A buffered channel holds up to its capacity, so sends only block when it is full",
+          "weight": 3,
+          "keywords": [
+            "capacity",
+            "until full",
+            "when full",
+            "is full",
+            "queue",
+            "decouple"
+          ]
+        },
+        {
+          "point": "Receives block on an empty channel",
+          "weight": 1,
+          "keywords": [
+            "empty"
+          ]
+        },
+        {
+          "point": "Use a bounded buffer for bursts or backpressure, not to hide a design problem",
+          "weight": 2,
+          "keywords": [
+            "backpressure",
+            "burst",
+            "bound",
+            "throttl",
+            "rate"
+          ]
+        }
+      ],
+      "modelAnswer": "An unbuffered channel is a synchronization point: the send blocks until a receiver takes the value, so it doubles as a signal that the handoff happened. A buffered channel decouples sender and receiver up to its capacity; sends block only when the buffer is full and receives block when it is empty. Use unbuffered channels when you want a guarantee of handoff, and a small, deliberately sized buffer to absorb bursts or apply backpressure, for example a job queue sized to the worker count. A buffer should never be used to paper over a deadlock.",
+      "followUp": "What happens if you close a buffered channel that still holds values?",
+      "explanation": {
+        "steps": [
+          "An unbuffered channel has no storage: a send waits until another goroutine is ready to receive, so both meet at the same moment.",
+          "A buffered channel has a queue of fixed capacity. Sends succeed immediately while there is room and block only when it is full.",
+          "Receives block when the channel is empty, whichever kind it is.",
+          "Pick unbuffered when you want the handoff itself to be the signal; pick a small buffer when the producer is bursty and you want to absorb spikes, sized on purpose."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "p",
+              "label": "producer",
+              "kind": "goroutine"
+            },
+            {
+              "id": "ch",
+              "label": "ch",
+              "kind": "channel"
+            },
+            {
+              "id": "c",
+              "label": "consumer",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "p",
+              "to": "ch",
+              "label": "ch <- v (blocks)"
+            },
+            {
+              "from": "c",
+              "to": "ch",
+              "label": "<-ch ready"
+            },
+            {
+              "from": "ch",
+              "to": "c",
+              "label": "v delivered, both continue"
+            },
+            {
+              "from": "p",
+              "to": "ch",
+              "label": "buffered: ch <- v returns at once"
+            },
+            {
+              "from": "ch",
+              "to": "c",
+              "label": "later <-ch"
+            }
+          ],
+          "caption": "Unbuffered: sender and receiver meet. Buffered: the queue decouples them up to its capacity."
+        }
+      }
+    },
+    {
+      "id": "conc-leaks",
+      "level": "senior",
+      "prompt": "How do you prevent goroutine leaks? Walk me through a worker that must stop cleanly.",
+      "keyPoints": [
+        {
+          "point": "Give every goroutine a way to stop, usually a context that is cancelled",
+          "weight": 3,
+          "keywords": [
+            "context",
+            "ctx.done",
+            "cancel"
+          ]
+        },
+        {
+          "point": "Select on ctx.Done() alongside the work channel",
+          "weight": 2,
+          "keywords": [
+            "select"
+          ]
+        },
+        {
+          "point": "The owner or sender closes the channel so range loops end",
+          "weight": 2,
+          "keywords": [
+            "close",
+            "owner",
+            "sender"
+          ]
+        },
+        {
+          "point": "Wait for goroutines with a WaitGroup or errgroup before returning",
+          "weight": 2,
+          "keywords": [
+            "waitgroup",
+            "wg.wait",
+            "errgroup",
+            "wait for"
+          ]
+        },
+        {
+          "point": "Make sure no send can block forever, for example with a buffered result channel",
+          "weight": 1,
+          "keywords": [
+            "block forever",
+            "buffered",
+            "never block",
+            "leak"
+          ]
+        }
+      ],
+      "modelAnswer": "Every goroutine needs a clear exit. I pass a context.Context and have the worker select on both ctx.Done() and its jobs channel, returning when the context is cancelled or the channel is closed. The producer owns the jobs channel and closes it when done, so a range loop ends. The caller waits with a sync.WaitGroup or errgroup before returning, so nothing outlives the function. Result or error channels are buffered (or read until close) so a worker never blocks forever on a send nobody will receive. I also run tests with -race and check goroutine counts in long-running services.",
+      "followUp": "How would you detect a goroutine leak in production?",
+      "explanation": {
+        "steps": [
+          "A goroutine leaks when it blocks forever, usually on a send or receive nobody will ever complete.",
+          "Give each worker a context and select on ctx.Done() next to its work channel, so cancelling wakes it up.",
+          "The producer that owns the jobs channel closes it, which ends every range loop over it.",
+          "The caller waits with a WaitGroup or errgroup before returning, so no goroutine outlives the function.",
+          "Buffer result channels or keep reading them until close, so a worker never blocks on a send nobody reads."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "main",
+              "label": "caller",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "ctx",
+              "label": "ctx.Done()",
+              "kind": "channel",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "jobs",
+              "label": "jobs chan",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "wg",
+              "label": "wg.Wait()",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "main",
+              "to": "ctx",
+              "label": "cancel()",
+              "style": "dashed"
+            },
+            {
+              "from": "main",
+              "to": "jobs",
+              "label": "send + close"
+            },
+            {
+              "from": "ctx",
+              "to": "w",
+              "label": "stop signal",
+              "style": "dashed"
+            },
+            {
+              "from": "jobs",
+              "to": "w",
+              "label": "range"
+            },
+            {
+              "from": "w",
+              "to": "wg",
+              "label": "Done()"
+            }
+          ],
+          "caption": "The worker exits when the jobs channel closes or the context is cancelled; the caller waits for it."
+        }
+      }
+    },
+    {
+      "id": "conc-pool",
+      "level": "senior",
+      "prompt": "Design a bounded worker pool that processes jobs and stops everything on the first error.",
+      "keyPoints": [
+        {
+          "point": "Start a fixed number of workers to bound concurrency",
+          "weight": 3,
+          "keywords": [
+            "fixed",
+            "bounded",
+            "n workers",
+            "number of workers",
+            "semaphore",
+            "limit",
+            "setlimit"
+          ]
+        },
+        {
+          "point": "Feed jobs through a channel, ideally typed as receive-only in the workers",
+          "weight": 2,
+          "keywords": [
+            "<-chan",
+            "jobs channel",
+            "directional",
+            "receive-only",
+            "job channel"
+          ]
+        },
+        {
+          "point": "The first error cancels a shared context so other workers stop",
+          "weight": 3,
+          "keywords": [
+            "errgroup",
+            "cancel",
+            "first error"
+          ]
+        },
+        {
+          "point": "Collect results through a channel (fan-in) and close it after all workers finish",
+          "weight": 2,
+          "keywords": [
+            "results",
+            "fan-in",
+            "fan in",
+            "close",
+            "wait"
+          ]
+        }
+      ],
+      "modelAnswer": "I create a context with cancel (or use errgroup.WithContext), start N workers that each range over a receive-only jobs channel, and have the producer close that channel when all jobs are sent. Each worker selects on ctx.Done() so it stops as soon as anything fails. The first worker to hit an error returns it; errgroup records only that first error and cancels the context, so the rest stop. Results go out on a channel that is closed after g.Wait() returns. N is sized to the bottleneck (CPU or downstream limits) and errors are wrapped with %w so the caller sees which job failed.",
+      "followUp": "How would you add a per-job timeout without cancelling the whole pool?",
+      "explanation": {
+        "steps": [
+          "Start exactly N workers: that number is your concurrency limit.",
+          "A producer sends jobs on a channel and closes it when done; workers range over it.",
+          "Use errgroup.WithContext: the first worker that returns an error cancels the shared context.",
+          "Every worker selects on ctx.Done(), so the rest stop quickly after a failure.",
+          "After g.Wait() returns, close the results channel so the collector's loop ends."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "prod",
+              "label": "producer",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "jobs",
+              "label": "jobs chan",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w1",
+              "label": "worker 1",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker 2",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "w3",
+              "label": "worker N",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "res",
+              "label": "results chan",
+              "kind": "channel",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "col",
+              "label": "collector",
+              "kind": "func",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "prod",
+              "to": "jobs",
+              "label": "send, then close"
+            },
+            {
+              "from": "jobs",
+              "to": "w1",
+              "label": ""
+            },
+            {
+              "from": "jobs",
+              "to": "w2",
+              "label": ""
+            },
+            {
+              "from": "jobs",
+              "to": "w3",
+              "label": ""
+            },
+            {
+              "from": "w1",
+              "to": "res",
+              "label": ""
+            },
+            {
+              "from": "w2",
+              "to": "res",
+              "label": ""
+            },
+            {
+              "from": "w3",
+              "to": "res",
+              "label": "first error cancels ctx",
+              "style": "dashed"
+            },
+            {
+              "from": "res",
+              "to": "col",
+              "label": "range"
+            }
+          ],
+          "caption": "Bounded pool: N workers share one jobs channel; results fan in to one channel."
+        }
+      }
+    },
+    {
+      "id": "conc-mutex",
+      "level": "mid",
+      "prompt": "When would you use a sync.Mutex instead of a channel, and what does sync.RWMutex add?",
+      "keyPoints": [
+        {
+          "point": "A mutex protects shared state inside a critical section",
+          "weight": 3,
+          "keywords": [
+            "shared state",
+            "protect",
+            "critical section",
+            "guard"
+          ]
+        },
+        {
+          "point": "Channels fit passing ownership of data or coordinating work between goroutines",
+          "weight": 3,
+          "keywords": [
+            "ownership",
+            "communicat",
+            "pass data",
+            "passing data",
+            "coordinat"
+          ]
+        },
+        {
+          "point": "RWMutex lets many readers hold the lock at once while writers get exclusive access",
+          "weight": 2,
+          "keywords": [
+            "reader",
+            "rlock",
+            "read-heavy",
+            "read heavy"
+          ]
+        },
+        {
+          "point": "Verify with the race detector",
+          "weight": 1,
+          "keywords": [
+            "-race",
+            "race detector",
+            "data race"
+          ]
+        }
+      ],
+      "modelAnswer": "Use a mutex when several goroutines touch the same state, like a cache map or a counter, and you just need to make each access safe; keep the critical section small and use defer Unlock. Use channels when you are transferring ownership of data or orchestrating work, following 'share memory by communicating'. sync.RWMutex allows many concurrent readers (RLock) and one exclusive writer, which helps read-heavy workloads, though it has more overhead than a plain Mutex when contention is low. Either way I confirm correctness with go test -race.",
+      "followUp": "When would sync/atomic be better than both?",
+      "explanation": {
+        "steps": [
+          "A mutex protects data that several goroutines read and write: only one goroutine holds the lock at a time.",
+          "A channel moves data or ownership from one goroutine to another, so only one side touches it at a time.",
+          "RWMutex splits the lock: many readers can hold RLock together, but a writer waits for exclusive Lock.",
+          "Keep critical sections tiny, use defer Unlock, and confirm with go test -race."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g1",
+              "label": "reader 1",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "g2",
+              "label": "reader 2",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "g3",
+              "label": "writer",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "mu",
+              "label": "RWMutex",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "shared map",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "g1",
+              "to": "mu",
+              "label": "RLock"
+            },
+            {
+              "from": "g2",
+              "to": "mu",
+              "label": "RLock"
+            },
+            {
+              "from": "g3",
+              "to": "mu",
+              "label": "Lock (waits)",
+              "style": "dashed"
+            },
+            {
+              "from": "mu",
+              "to": "m",
+              "label": "guarded access"
+            }
+          ],
+          "caption": "Readers share the lock; the writer gets it alone once readers release it."
+        }
+      }
+    },
+    {
+      "id": "conc-pipeline",
+      "level": "senior",
+      "prompt": "Explain a pipeline with fan-out and fan-in. How is cancellation propagated through it?",
+      "keyPoints": [
+        {
+          "point": "Stages are goroutines connected by channels, each reading input and writing output",
+          "weight": 2,
+          "keywords": [
+            "stage",
+            "connected by channels",
+            "output channel"
+          ]
+        },
+        {
+          "point": "Fan-out: several goroutines read from the same channel to parallelize a slow stage",
+          "weight": 2,
+          "keywords": [
+            "fan-out",
+            "fan out",
+            "multiple goroutines",
+            "several workers"
+          ]
+        },
+        {
+          "point": "Fan-in: merge several channels into one",
+          "weight": 2,
+          "keywords": [
+            "fan-in",
+            "fan in",
+            "merge",
+            "multiplex"
+          ]
+        },
+        {
+          "point": "Pass a context or done channel into every stage so all stages stop together",
+          "weight": 3,
+          "keywords": [
+            "context",
+            "done channel",
+            "cancel",
+            "ctx"
+          ]
+        },
+        {
+          "point": "Each stage closes its output when it finishes",
+          "weight": 1,
+          "keywords": [
+            "close"
+          ]
+        }
+      ],
+      "modelAnswer": "A pipeline is a series of stages, each a goroutine that reads from an inbound channel, does work, and writes to an outbound channel it owns and closes when finished. Fan-out starts several goroutines reading the same inbound channel to parallelize an expensive stage; fan-in merges their outputs into one channel using a WaitGroup that closes the merged channel once all inputs are done. Every stage takes the same context and selects on ctx.Done() for both sends and receives, so when the consumer stops early or an error cancels the context, all stages exit and nothing leaks.",
+      "followUp": "How do you keep output order when you fan out?",
+      "explanation": {
+        "steps": [
+          "Each stage is a goroutine that reads from an input channel and writes to an output channel it owns.",
+          "Fan-out: start several goroutines on the same input channel to speed up a slow stage.",
+          "Fan-in: a merge function copies every worker's output into one channel and closes it when all are done.",
+          "Pass the same context to every stage and select on ctx.Done() for sends and receives, so everything stops together."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "gen",
+              "label": "generate",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "parse #1",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "parse #2",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "m",
+              "label": "merge",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "sink",
+              "label": "consumer",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "gen",
+              "to": "a",
+              "label": "ch"
+            },
+            {
+              "from": "gen",
+              "to": "b",
+              "label": "ch"
+            },
+            {
+              "from": "a",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "m",
+              "to": "sink",
+              "label": "single out chan"
+            }
+          ],
+          "caption": "Fan-out on a slow stage, fan-in with merge; ctx cancels every stage."
+        }
+      }
+    },
+    {
+      "id": "conc-goroutine-vs-thread",
+      "level": "junior",
+      "prompt": "What is a goroutine, and how is it different from an OS thread?",
+      "keyPoints": [
+        {
+          "point": "A goroutine is a lightweight function running concurrently, managed by the Go runtime",
+          "weight": 3,
+          "keywords": [
+            "lightweight",
+            "runtime",
+            "managed by"
+          ]
+        },
+        {
+          "point": "It starts with a small stack (a few KB) that grows as needed",
+          "weight": 3,
+          "keywords": [
+            "small stack",
+            "few kb",
+            "2 kb",
+            "grows"
+          ]
+        },
+        {
+          "point": "The scheduler multiplexes many goroutines onto few OS threads (M:N, GOMAXPROCS)",
+          "weight": 3,
+          "keywords": [
+            "m:n",
+            "multiplex",
+            "gomaxprocs",
+            "scheduler"
+          ]
+        },
+        {
+          "point": "Cheap to create, so you can run thousands, but each still needs a way to exit",
+          "weight": 1,
+          "keywords": [
+            "thousands",
+            "cheap",
+            "millions"
+          ]
+        }
+      ],
+      "modelAnswer": "A goroutine is a function running concurrently, managed by the Go runtime rather than the OS. It starts with a small stack, a few KB, that grows and shrinks as needed, compared with an OS thread's fixed megabyte or so. The runtime scheduler multiplexes many goroutines onto a few OS threads (an M:N model), with GOMAXPROCS controlling how many run Go code in parallel, and it parks goroutines blocked on channels or I/O cheaply. So you can run thousands or even millions, but each one still needs a clear way to exit.",
+      "followUp": "What does GOMAXPROCS control, and how does it behave in containers?",
+      "explanation": {
+        "steps": [
+          "go f() starts f on a new goroutine and returns immediately.",
+          "The goroutine gets a tiny growable stack.",
+          "The scheduler runs goroutines on a few OS threads (Ps and Ms).",
+          "A blocked goroutine is parked; another runs on that thread."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g1",
+              "label": "G1",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "g2",
+              "label": "G2",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "g3",
+              "label": "G3",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "g4",
+              "label": "G4",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 3
+            },
+            {
+              "id": "p1",
+              "label": "P (GOMAXPROCS)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "p2",
+              "label": "P",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "m1",
+              "label": "OS thread",
+              "kind": "service",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "m2",
+              "label": "OS thread",
+              "kind": "service",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "g1",
+              "to": "p1",
+              "label": ""
+            },
+            {
+              "from": "g2",
+              "to": "p1",
+              "label": ""
+            },
+            {
+              "from": "g3",
+              "to": "p2",
+              "label": ""
+            },
+            {
+              "from": "g4",
+              "to": "p2",
+              "label": ""
+            },
+            {
+              "from": "p1",
+              "to": "m1",
+              "label": ""
+            },
+            {
+              "from": "p2",
+              "to": "m2",
+              "label": ""
+            }
+          ],
+          "caption": "Many goroutines share a few OS threads through the scheduler's Ps."
+        }
+      }
+    },
+    {
+      "id": "conc-select",
+      "level": "mid",
+      "prompt": "How does select work? Cover default, timeouts and what happens when several cases are ready.",
+      "keyPoints": [
+        {
+          "point": "select waits on several channel operations and runs the first one that can proceed",
+          "weight": 3,
+          "keywords": [
+            "first",
+            "ready",
+            "several channel",
+            "multiple channel"
+          ]
+        },
+        {
+          "point": "If several are ready, it picks one at random",
+          "weight": 3,
+          "keywords": [
+            "random",
+            "pseudo-random",
+            "uniform"
+          ]
+        },
+        {
+          "point": "default makes it non-blocking",
+          "weight": 2,
+          "keywords": [
+            "default",
+            "non-blocking"
+          ]
+        },
+        {
+          "point": "Timeouts with time.After or a context's Done channel",
+          "weight": 2,
+          "keywords": [
+            "time.after",
+            "timeout",
+            "ctx.done",
+            "timer"
+          ]
+        }
+      ],
+      "modelAnswer": "select blocks until one of its channel operations can proceed, then runs that case. If several are ready at once, it picks one at random, so no case starves. A default case makes select non-blocking: if nothing is ready, default runs immediately. For timeouts, add a case on time.After(d) or better a context's ctx.Done() channel, since time.After in a hot loop creates a new timer each time. A select with no cases blocks forever.",
+      "followUp": "Why can a nil channel in a select be useful?",
+      "explanation": {
+        "steps": [
+          "List several sends or receives in one select.",
+          "It blocks until at least one can go.",
+          "Several ready: one is chosen at random.",
+          "default: run now if none are ready; ctx.Done(): give up on cancel."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "sel",
+              "label": "select",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "<-jobs",
+              "kind": "channel",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "<-ctx.Done()",
+              "kind": "channel",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "c",
+              "label": "results <- v",
+              "kind": "channel",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "d",
+              "label": "default",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "sel",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "sel",
+              "label": "cancel"
+            },
+            {
+              "from": "sel",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "sel",
+              "to": "d",
+              "label": "nothing ready",
+              "style": "dashed"
+            }
+          ],
+          "caption": "select runs whichever case is ready first, randomly among ties."
+        }
+      }
+    },
+    {
+      "id": "conc-close-rules",
+      "level": "mid",
+      "prompt": "What are the rules for closing channels? Who should close, and what happens on send or receive after close?",
+      "keyPoints": [
+        {
+          "point": "Only the sender (owner) closes a channel, never the receiver",
+          "weight": 3,
+          "keywords": [
+            "sender",
+            "owner"
+          ]
+        },
+        {
+          "point": "Sending on a closed channel panics; closing twice panics",
+          "weight": 3,
+          "keywords": [
+            "panic"
+          ]
+        },
+        {
+          "point": "Receiving from a closed channel returns the zero value immediately; use v, ok to detect it",
+          "weight": 3,
+          "keywords": [
+            "zero value",
+            ", ok",
+            "ok :=",
+            "comma-ok"
+          ]
+        },
+        {
+          "point": "range over a channel ends when it's closed; closing is a broadcast",
+          "weight": 1,
+          "keywords": [
+            "range",
+            "broadcast"
+          ]
+        }
+      ],
+      "modelAnswer": "Only the sender, the goroutine that owns the channel, should close it, and only when no more values will be sent; receivers never close. Sending on a closed channel panics, and so does closing it twice. Receiving from a closed channel returns any buffered values, then the zero value immediately forever, so use v, ok := <-ch to tell a real value from closure. A range loop over a channel ends when it's closed, and because every receiver wakes up, closing works as a broadcast signal. With many senders, coordinate with a WaitGroup and close from one place after they all finish.",
+      "followUp": "How do you safely close a channel that several goroutines send on?",
+      "explanation": {
+        "steps": [
+          "The owner sends values, then calls close(ch) once.",
+          "Receivers drain remaining values.",
+          "After that, <-ch returns zero value and ok == false.",
+          "Any later send or second close panics."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "s",
+              "label": "sender (owner)",
+              "kind": "goroutine"
+            },
+            {
+              "id": "ch",
+              "label": "ch",
+              "kind": "channel"
+            },
+            {
+              "id": "r",
+              "label": "receiver",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "s",
+              "to": "ch",
+              "label": "ch <- 1"
+            },
+            {
+              "from": "s",
+              "to": "ch",
+              "label": "close(ch)"
+            },
+            {
+              "from": "ch",
+              "to": "r",
+              "label": "1, ok=true"
+            },
+            {
+              "from": "ch",
+              "to": "r",
+              "label": "0, ok=false (closed)"
+            },
+            {
+              "from": "s",
+              "to": "ch",
+              "label": "ch <- 2 → panic",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Close once, from the sender; receivers see ok=false after draining."
+        }
+      }
+    },
+    {
+      "id": "conc-context-cancel",
+      "level": "mid",
+      "prompt": "How do you cancel a group of goroutines with context? Walk through the code.",
+      "keyPoints": [
+        {
+          "point": "Create ctx, cancel := context.WithCancel (or WithTimeout) and defer cancel()",
+          "weight": 3,
+          "keywords": [
+            "withcancel",
+            "withtimeout",
+            "defer cancel"
+          ]
+        },
+        {
+          "point": "Pass ctx to every goroutine",
+          "weight": 2,
+          "keywords": [
+            "pass ctx",
+            "pass the context",
+            "every goroutine",
+            "each goroutine"
+          ]
+        },
+        {
+          "point": "Each goroutine selects on ctx.Done() and returns",
+          "weight": 3,
+          "keywords": [
+            "ctx.done",
+            "select"
+          ]
+        },
+        {
+          "point": "Check ctx.Err() to learn why: Canceled or DeadlineExceeded",
+          "weight": 2,
+          "keywords": [
+            "ctx.err",
+            "canceled",
+            "deadlineexceeded"
+          ]
+        }
+      ],
+      "modelAnswer": "Create ctx, cancel := context.WithCancel(parent), or WithTimeout for a deadline, and immediately defer cancel() so resources are released. Pass ctx to every goroutine and every blocking call. Inside each goroutine, select on ctx.Done() alongside its work and return when it closes. Calling cancel() closes Done for the whole tree of derived contexts, so everyone stops; ctx.Err() tells you whether it was context.Canceled or context.DeadlineExceeded. Wait for the goroutines with a WaitGroup so none outlive the caller.",
+      "followUp": "What leaks if you forget to call cancel on a WithTimeout context?",
+      "explanation": {
+        "steps": [
+          "ctx, cancel := context.WithCancel(parent); defer cancel().",
+          "Start workers with go worker(ctx).",
+          "Workers: select { case <-ctx.Done(): return; case job := <-jobs: ... }.",
+          "cancel() closes Done; all workers return; ctx.Err() says why."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "m",
+              "label": "main: WithCancel",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "ctx",
+              "label": "ctx.Done()",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w1",
+              "label": "worker 1",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker 2",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "w3",
+              "label": "worker 3",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "m",
+              "to": "ctx",
+              "label": "cancel()",
+              "style": "dashed"
+            },
+            {
+              "from": "ctx",
+              "to": "w1",
+              "label": "closes"
+            },
+            {
+              "from": "ctx",
+              "to": "w2",
+              "label": "closes"
+            },
+            {
+              "from": "ctx",
+              "to": "w3",
+              "label": "closes"
+            }
+          ],
+          "caption": "One cancel closes Done for every goroutine holding the context."
+        }
+      }
+    },
+    {
+      "id": "conc-waitgroup-pitfalls",
+      "level": "mid",
+      "prompt": "What are common sync.WaitGroup mistakes?",
+      "keyPoints": [
+        {
+          "point": "Calling Add inside the goroutine instead of before starting it, racing with Wait",
+          "weight": 3,
+          "keywords": [
+            "add inside",
+            "before starting",
+            "before the go",
+            "race with wait"
+          ]
+        },
+        {
+          "point": "Passing the WaitGroup by value copies it",
+          "weight": 3,
+          "keywords": [
+            "by value",
+            "copy",
+            "copies",
+            "pointer"
+          ]
+        },
+        {
+          "point": "Forgetting Done on some path, so Wait hangs; use defer wg.Done()",
+          "weight": 2,
+          "keywords": [
+            "defer wg.done",
+            "hang",
+            "forget"
+          ]
+        },
+        {
+          "point": "Go 1.25's wg.Go helper does Add and Done for you",
+          "weight": 2,
+          "keywords": [
+            "wg.go",
+            "1.25"
+          ]
+        }
+      ],
+      "modelAnswer": "The classic mistakes: calling wg.Add(1) inside the goroutine, which races with wg.Wait() so Wait can return early; always Add before the go statement. Passing a WaitGroup by value copies it, so Done hits the copy and Wait hangs; pass a pointer or use a closure. Forgetting Done on an early return also hangs Wait, so write defer wg.Done() as the first line. Go 1.25 added wg.Go(func) which does Add and Done for you.",
+      "followUp": "When would you pick errgroup instead of a WaitGroup?",
+      "explanation": {
+        "steps": [
+          "wg.Add(1) before go func().",
+          "defer wg.Done() first inside the goroutine.",
+          "Share the WaitGroup by pointer or closure, never by value.",
+          "wg.Wait() in the caller blocks until the counter hits zero."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "m",
+              "label": "main",
+              "kind": "func"
+            },
+            {
+              "id": "wg",
+              "label": "WaitGroup",
+              "kind": "store"
+            },
+            {
+              "id": "g",
+              "label": "goroutine",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "m",
+              "to": "wg",
+              "label": "Add(1) BEFORE go"
+            },
+            {
+              "from": "m",
+              "to": "g",
+              "label": "go work()"
+            },
+            {
+              "from": "m",
+              "to": "wg",
+              "label": "Wait() blocks"
+            },
+            {
+              "from": "g",
+              "to": "wg",
+              "label": "defer Done()"
+            },
+            {
+              "from": "wg",
+              "to": "m",
+              "label": "counter 0 → Wait returns"
+            }
+          ],
+          "caption": "Add first, Done by defer, Wait last."
+        }
+      }
+    },
+    {
+      "id": "conc-data-race",
+      "level": "mid",
+      "prompt": "Show a data race with a shared counter and three ways to fix it.",
+      "keyPoints": [
+        {
+          "point": "counter++ from many goroutines is read-modify-write, not atomic",
+          "weight": 3,
+          "keywords": [
+            "read-modify-write",
+            "not atomic",
+            "counter++"
+          ]
+        },
+        {
+          "point": "Fix 1: protect it with a sync.Mutex",
+          "weight": 2,
+          "keywords": [
+            "mutex"
+          ]
+        },
+        {
+          "point": "Fix 2: use sync/atomic (atomic.Int64)",
+          "weight": 3,
+          "keywords": [
+            "atomic"
+          ]
+        },
+        {
+          "point": "Fix 3: give ownership to one goroutine and send increments on a channel",
+          "weight": 2,
+          "keywords": [
+            "channel",
+            "one goroutine",
+            "owner"
+          ]
+        }
+      ],
+      "modelAnswer": "counter++ from many goroutines looks like one step, but it's a read-modify-write: two goroutines read 5, both write 6, and an increment is lost; go test -race reports it. Fix it by guarding the counter with a sync.Mutex, by using sync/atomic (var n atomic.Int64; n.Add(1)), which is the cheapest for a single number, or by giving ownership to one goroutine that receives increments on a channel. Pick atomic for simple counters, a mutex for multi-field state, and a channel when the state belongs to a long-lived owner.",
+      "followUp": "Why isn't making the variable volatile-like (reading it in a loop) enough in Go?",
+      "explanation": {
+        "steps": [
+          "Two goroutines read counter = 5 at the same time.",
+          "Both add 1 and write 6: one increment is lost.",
+          "Mutex: only one goroutine does read-modify-write at a time.",
+          "atomic.Int64.Add does the whole step as one hardware operation."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "a",
+              "label": "goroutine A",
+              "kind": "goroutine"
+            },
+            {
+              "id": "c",
+              "label": "counter",
+              "kind": "store"
+            },
+            {
+              "id": "b",
+              "label": "goroutine B",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "a",
+              "to": "c",
+              "label": "read 5"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "read 5"
+            },
+            {
+              "from": "a",
+              "to": "c",
+              "label": "write 6"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "write 6 (lost update!)",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Unsynchronized counter++ loses updates."
+        }
+      }
+    },
+    {
+      "id": "conc-sync-once",
+      "level": "mid",
+      "prompt": "What does sync.Once guarantee, and what are OnceFunc and OnceValue for?",
+      "keyPoints": [
+        {
+          "point": "Once.Do runs the function exactly once, even with many concurrent callers",
+          "weight": 3,
+          "keywords": [
+            "exactly once",
+            "only once",
+            "once"
+          ]
+        },
+        {
+          "point": "Other callers block until the first call finishes",
+          "weight": 3,
+          "keywords": [
+            "block",
+            "wait",
+            "until the first"
+          ]
+        },
+        {
+          "point": "If the function panics, Once still counts as done",
+          "weight": 2,
+          "keywords": [
+            "panic"
+          ]
+        },
+        {
+          "point": "sync.OnceValue / OnceValues (Go 1.21) wrap lazy initialization returning a value and error",
+          "weight": 2,
+          "keywords": [
+            "oncevalue",
+            "oncefunc",
+            "1.21"
+          ]
+        }
+      ],
+      "modelAnswer": "sync.Once.Do(f) runs f exactly once, even when many goroutines call it concurrently; the others block until the first call finishes, so everyone sees the initialized state. If f panics, Once still counts as done and later calls do nothing, which can leave you half-initialized. Go 1.21 added sync.OnceFunc, OnceValue and OnceValues, which wrap a function and cache its result (and error), making lazy initialization like getConfig := sync.OnceValues(loadConfig) a one-liner.",
+      "followUp": "How would you retry initialization after a failure, which Once doesn't allow?",
+      "explanation": {
+        "steps": [
+          "Many goroutines call once.Do(init).",
+          "The first one runs init; the rest wait.",
+          "When init returns, all continue and see the result.",
+          "Later calls return immediately."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g1",
+              "label": "caller 1",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "g2",
+              "label": "caller 2",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "g3",
+              "label": "caller 3",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "o",
+              "label": "once.Do(loadConfig)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "cfg",
+              "label": "config loaded once",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "g1",
+              "to": "o",
+              "label": "runs it"
+            },
+            {
+              "from": "g2",
+              "to": "o",
+              "label": "waits",
+              "style": "dashed"
+            },
+            {
+              "from": "g3",
+              "to": "o",
+              "label": "waits",
+              "style": "dashed"
+            },
+            {
+              "from": "o",
+              "to": "cfg",
+              "label": ""
+            }
+          ],
+          "caption": "Exactly one caller runs the function; the rest wait for it."
+        }
+      }
+    },
+    {
+      "id": "conc-unbuffered-deadlock",
+      "level": "mid",
+      "prompt": "Why does this deadlock: ch := make(chan int); ch <- 1; fmt.Println(<-ch) in main? How do you fix it?",
+      "keyPoints": [
+        {
+          "point": "An unbuffered send blocks until a receiver is ready, and the receive is on the same goroutine after it",
+          "weight": 3,
+          "keywords": [
+            "same goroutine",
+            "no receiver",
+            "blocks until",
+            "after the send"
+          ]
+        },
+        {
+          "point": "The runtime detects all goroutines asleep and panics with deadlock",
+          "weight": 3,
+          "keywords": [
+            "all goroutines are asleep",
+            "deadlock"
+          ]
+        },
+        {
+          "point": "Fix by sending or receiving in another goroutine",
+          "weight": 2,
+          "keywords": [
+            "another goroutine",
+            "go func",
+            "separate goroutine"
+          ]
+        },
+        {
+          "point": "Or give the channel a buffer of 1",
+          "weight": 2,
+          "keywords": [
+            "buffer",
+            "make(chan int, 1)"
+          ]
+        }
+      ],
+      "modelAnswer": "The send ch <- 1 on an unbuffered channel blocks until some goroutine receives, but the only receive is on the same goroutine after the send, so it never happens. With no other goroutine runnable, the runtime reports fatal error: all goroutines are asleep - deadlock!. Fix it by doing the send in another goroutine (go func() { ch <- 1 }()) so the receive can run, or make the channel buffered with capacity 1 so the send completes immediately.",
+      "followUp": "Why doesn't the runtime catch a deadlock when some other goroutine is stuck in a syscall?",
+      "explanation": {
+        "steps": [
+          "main sends on an unbuffered channel.",
+          "The send waits for a receiver.",
+          "The receiver is main itself, which is stuck on the send.",
+          "No one can make progress, so the runtime panics."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "m",
+              "label": "main goroutine",
+              "kind": "goroutine"
+            },
+            {
+              "id": "ch",
+              "label": "ch (unbuffered)",
+              "kind": "channel"
+            }
+          ],
+          "messages": [
+            {
+              "from": "m",
+              "to": "ch",
+              "label": "ch <- 1 ... waiting for a receiver"
+            },
+            {
+              "from": "ch",
+              "to": "m",
+              "label": "never: the receive is below, on main",
+              "style": "dashed"
+            },
+            {
+              "from": "m",
+              "to": "m",
+              "label": "fatal: all goroutines are asleep"
+            }
+          ],
+          "caption": "A goroutine can't be both the blocked sender and the receiver."
+        }
+      }
+    },
+    {
+      "id": "conc-atomic-vs-mutex",
+      "level": "senior",
+      "prompt": "When would you use sync/atomic over a mutex, and what's the danger of combining several atomics?",
+      "keyPoints": [
+        {
+          "point": "atomic for single values like counters, flags or pointer swaps; faster with no blocking",
+          "weight": 3,
+          "keywords": [
+            "counter",
+            "flag",
+            "single value",
+            "faster"
+          ]
+        },
+        {
+          "point": "Each atomic op is individually safe, but a sequence of them is not atomic together",
+          "weight": 3,
+          "keywords": [
+            "together",
+            "sequence",
+            "invariant",
+            "not atomic as a group",
+            "check-then-act"
+          ]
+        },
+        {
+          "point": "Use a mutex to keep several fields consistent",
+          "weight": 2,
+          "keywords": [
+            "mutex",
+            "several fields",
+            "consistent"
+          ]
+        },
+        {
+          "point": "atomic.Pointer or atomic.Value for copy-on-write config",
+          "weight": 2,
+          "keywords": [
+            "atomic.pointer",
+            "atomic.value",
+            "copy-on-write"
+          ]
+        }
+      ],
+      "modelAnswer": "Use sync/atomic for a single value: a counter, a boolean flag, or swapping a pointer to an immutable config with atomic.Pointer (copy-on-write). It's cheaper than a mutex and never blocks. The danger is that each atomic operation is safe alone, but a sequence isn't atomic together: reading two atomics or doing check-then-act with Load then Store can see or create an inconsistent state. When several fields must stay consistent, use a mutex around the whole update.",
+      "followUp": "How would you hot-reload configuration safely for many readers?",
+      "explanation": {
+        "steps": [
+          "n.Add(1) is one indivisible step.",
+          "if n.Load() == 0 { n.Store(1) } is two steps; another goroutine can slip in between.",
+          "Use CompareAndSwap for a single value, a mutex for multiple values.",
+          "For configs, build a new struct and atomic.Pointer.Store it."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "a",
+              "label": "goroutine A",
+              "kind": "goroutine"
+            },
+            {
+              "id": "v",
+              "label": "atomic flag",
+              "kind": "store"
+            },
+            {
+              "id": "b",
+              "label": "goroutine B",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "a",
+              "to": "v",
+              "label": "Load() == 0"
+            },
+            {
+              "from": "b",
+              "to": "v",
+              "label": "Load() == 0"
+            },
+            {
+              "from": "a",
+              "to": "v",
+              "label": "Store(1)"
+            },
+            {
+              "from": "b",
+              "to": "v",
+              "label": "Store(1): both think they won",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Two atomic steps are not one atomic step; use CompareAndSwap or a mutex."
+        }
+      }
+    },
+    {
+      "id": "conc-time-after-leak",
+      "level": "senior",
+      "prompt": "What's wrong with using time.After inside a long-running select loop, and what do you use instead?",
+      "keyPoints": [
+        {
+          "point": "Each loop iteration creates a new timer",
+          "weight": 3,
+          "keywords": [
+            "new timer",
+            "each iteration",
+            "every iteration",
+            "creates a timer"
+          ]
+        },
+        {
+          "point": "Before Go 1.23 unfired timers weren't collected until they fired, wasting memory",
+          "weight": 2,
+          "keywords": [
+            "1.23",
+            "garbage",
+            "memory",
+            "not collected"
+          ]
+        },
+        {
+          "point": "Reuse a time.Timer with Reset, or use a time.Ticker",
+          "weight": 3,
+          "keywords": [
+            "reset",
+            "ticker",
+            "reuse"
+          ]
+        },
+        {
+          "point": "For overall deadlines prefer context.WithTimeout",
+          "weight": 2,
+          "keywords": [
+            "withtimeout",
+            "context"
+          ]
+        }
+      ],
+      "modelAnswer": "time.After(d) inside a for-select creates a brand-new timer on every iteration. Before Go 1.23 an unfired timer wasn't garbage collected until it fired, so a busy loop with a long timeout piled up memory; even now it's wasteful and resets the timeout each iteration, which may not be what you meant. Create one time.Timer and call Reset, use a time.Ticker for periodic work, or use context.WithTimeout for an overall deadline.",
+      "followUp": "What changed about Timer.Reset and Stop semantics in Go 1.23?",
+      "explanation": {
+        "steps": [
+          "for { select { case <-time.After(30s): ... } } allocates a timer per loop.",
+          "Under load that's thousands of timers waiting to fire.",
+          "One Timer created outside the loop and Reset avoids that.",
+          "A context deadline expresses 'stop after 30s total'."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "loop",
+              "label": "for-select loop",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "t1",
+              "label": "timer #1",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "t2",
+              "label": "timer #2",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "t3",
+              "label": "timer #N ...",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "one",
+              "label": "one Timer + Reset()",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "loop",
+              "to": "t1",
+              "label": "time.After"
+            },
+            {
+              "from": "loop",
+              "to": "t2",
+              "label": "time.After"
+            },
+            {
+              "from": "loop",
+              "to": "t3",
+              "label": "time.After"
+            },
+            {
+              "from": "loop",
+              "to": "one",
+              "label": "better",
+              "style": "dashed"
+            }
+          ],
+          "caption": "time.After in a loop makes a new timer every pass."
+        }
+      }
+    },
+    {
+      "id": "conc-goroutine-panic",
+      "level": "mid",
+      "prompt": "If a goroutine panics, what happens to the program? How do you protect a server from one bad goroutine?",
+      "keyPoints": [
+        {
+          "point": "An unrecovered panic in any goroutine crashes the whole program",
+          "weight": 3,
+          "keywords": [
+            "whole program",
+            "crash",
+            "entire process",
+            "terminates"
+          ]
+        },
+        {
+          "point": "recover only works in a deferred function in the same goroutine",
+          "weight": 3,
+          "keywords": [
+            "same goroutine",
+            "recover",
+            "defer"
+          ]
+        },
+        {
+          "point": "Wrap goroutine bodies with a defer that recovers and logs or returns an error",
+          "weight": 2,
+          "keywords": [
+            "wrap",
+            "log",
+            "return an error"
+          ]
+        },
+        {
+          "point": "net/http recovers panics per request, but goroutines you start don't get that",
+          "weight": 2,
+          "keywords": [
+            "net/http",
+            "per request",
+            "you start"
+          ]
+        }
+      ],
+      "modelAnswer": "An unrecovered panic in any goroutine crashes the entire program, not just that goroutine. recover only stops a panic when called from a deferred function in the same goroutine, so a recover in main doesn't help goroutines it started. net/http recovers panics inside handlers per request, but goroutines you launch yourself don't get that. For background work, wrap each goroutine body in a helper with defer func() { if r := recover(); r != nil { log and report an error } }(), while still fixing the underlying bug.",
+      "followUp": "Why is blindly recovering every panic a bad idea?",
+      "explanation": {
+        "steps": [
+          "A goroutine panics and unwinds its own stack.",
+          "No deferred recover in that goroutine: the runtime kills the process.",
+          "A recover in main can't catch it.",
+          "Put defer + recover at the top of each goroutine you start."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "m",
+              "label": "main (recover here)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "g",
+              "label": "go worker()",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "panic!",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "x",
+              "label": "process exits",
+              "kind": "service",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "safe",
+              "label": "defer recover in worker",
+              "kind": "func",
+              "col": 2,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "m",
+              "to": "g",
+              "label": "starts"
+            },
+            {
+              "from": "g",
+              "to": "p",
+              "label": ""
+            },
+            {
+              "from": "p",
+              "to": "x",
+              "label": "not recovered in same goroutine"
+            },
+            {
+              "from": "g",
+              "to": "safe",
+              "label": "fix",
+              "style": "dashed"
+            }
+          ],
+          "caption": "recover must be in the panicking goroutine."
+        }
+      }
+    },
+    {
+      "id": "conc-channel-direction",
+      "level": "junior",
+      "prompt": "What are directional channel types, and why use them in function signatures?",
+      "keyPoints": [
+        {
+          "point": "chan<- T is send-only and <-chan T is receive-only",
+          "weight": 3,
+          "keywords": [
+            "chan<-",
+            "<-chan",
+            "send-only",
+            "receive-only"
+          ]
+        },
+        {
+          "point": "They document intent and the compiler enforces it",
+          "weight": 3,
+          "keywords": [
+            "compiler",
+            "enforce",
+            "document",
+            "intent"
+          ]
+        },
+        {
+          "point": "A bidirectional channel converts implicitly to a directional one",
+          "weight": 2,
+          "keywords": [
+            "convert",
+            "implicitly",
+            "bidirectional"
+          ]
+        },
+        {
+          "point": "Only the owner with a send side should close",
+          "weight": 2,
+          "keywords": [
+            "close",
+            "owner"
+          ]
+        }
+      ],
+      "modelAnswer": "chan<- T is a send-only channel and <-chan T is receive-only. Using them in signatures, like func worker(jobs <-chan Job, results chan<- Result), documents who produces and who consumes, and the compiler enforces it: a worker can't accidentally send on jobs or close it. A bidirectional chan T converts implicitly to either direction when passed. Since closing requires the send side, it also nudges you toward the rule that only the owner closes.",
+      "followUp": "Can you close a receive-only channel?",
+      "explanation": {
+        "steps": [
+          "jobs := make(chan Job) is bidirectional.",
+          "Pass it as <-chan Job to workers: they can only receive.",
+          "Pass results as chan<- Result: workers can only send.",
+          "Mistakes become compile errors."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "main",
+              "label": "main: make(chan Job)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "worker(jobs <-chan Job, out chan<- Result)",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "out",
+              "label": "results",
+              "kind": "channel",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "main",
+              "to": "w",
+              "label": "receive-only view"
+            },
+            {
+              "from": "w",
+              "to": "out",
+              "label": "send-only view"
+            }
+          ],
+          "caption": "Direction in the type lets the compiler enforce roles."
+        }
+      }
+    },
+    {
+      "id": "conc-semaphore",
+      "level": "mid",
+      "prompt": "How do you limit how many goroutines run at once without building a full worker pool?",
+      "keyPoints": [
+        {
+          "point": "Use a buffered channel as a semaphore: acquire by sending, release by receiving",
+          "weight": 3,
+          "keywords": [
+            "buffered channel",
+            "semaphore"
+          ]
+        },
+        {
+          "point": "Capacity is the concurrency limit",
+          "weight": 2,
+          "keywords": [
+            "capacity",
+            "limit"
+          ]
+        },
+        {
+          "point": "golang.org/x/sync/semaphore or errgroup.SetLimit are library options",
+          "weight": 3,
+          "keywords": [
+            "setlimit",
+            "x/sync",
+            "semaphore.weighted",
+            "errgroup"
+          ]
+        },
+        {
+          "point": "Still wait for all goroutines before returning",
+          "weight": 2,
+          "keywords": [
+            "wait",
+            "waitgroup"
+          ]
+        }
+      ],
+      "modelAnswer": "A buffered channel of capacity N works as a counting semaphore: sem <- struct{}{} before starting work acquires a slot and blocks when N are busy; <-sem when done releases it. You still start one goroutine per task but only N run the expensive part at once. Library options are errgroup's g.SetLimit(n), which also propagates the first error, and golang.org/x/sync/semaphore.Weighted for weighted limits with context support. Either way, wait for all goroutines with a WaitGroup or g.Wait() before returning.",
+      "followUp": "When is a fixed worker pool better than a semaphore?",
+      "explanation": {
+        "steps": [
+          "sem := make(chan struct{}, 3).",
+          "Before work: sem <- struct{}{} (blocks if 3 are busy).",
+          "After work: <-sem frees a slot.",
+          "Wait for all goroutines at the end."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "t",
+              "label": "tasks",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "sem",
+              "label": "sem (cap 3)",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r1",
+              "label": "running",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "r2",
+              "label": "running",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "r3",
+              "label": "running",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "wq",
+              "label": "4th task waits",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "t",
+              "to": "sem",
+              "label": "acquire"
+            },
+            {
+              "from": "sem",
+              "to": "r1",
+              "label": ""
+            },
+            {
+              "from": "sem",
+              "to": "r2",
+              "label": ""
+            },
+            {
+              "from": "sem",
+              "to": "r3",
+              "label": ""
+            },
+            {
+              "from": "wq",
+              "to": "sem",
+              "label": "blocked",
+              "style": "dashed"
+            }
+          ],
+          "caption": "A buffered channel caps concurrency at its capacity."
+        }
+      }
+    }
+  ]
+}

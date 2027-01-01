@@ -1,0 +1,1259 @@
+{
+  "topic": {
+    "id": "system-design",
+    "name": "System design in Go",
+    "reference": "golang-pro SKILL.md (microservices, concurrency) + your own design experience"
+  },
+  "questions": [
+    {
+      "id": "sd-rate-limiter",
+      "level": "senior",
+      "prompt": "Design a rate limiter service in Go that allows each API key 100 requests per minute across several server instances.",
+      "keyPoints": [
+        {
+          "point": "Pick an algorithm: token bucket or sliding window",
+          "weight": 3,
+          "keywords": [
+            "token bucket",
+            "sliding window",
+            "fixed window",
+            "leaky"
+          ]
+        },
+        {
+          "point": "Shared state in Redis with atomic operations (INCR with expiry or a Lua script) so all instances agree",
+          "weight": 3,
+          "keywords": [
+            "redis",
+            "atomic",
+            "lua",
+            "incr"
+          ]
+        },
+        {
+          "point": "Return 429 with Retry-After and rate-limit headers",
+          "weight": 2,
+          "keywords": [
+            "429",
+            "retry-after",
+            "header"
+          ]
+        },
+        {
+          "point": "Decide fail-open or fail-closed if Redis is down; local in-memory limiter as a first layer",
+          "weight": 2,
+          "keywords": [
+            "fail-open",
+            "fail open",
+            "fail-closed",
+            "in-memory",
+            "local"
+          ]
+        }
+      ],
+      "modelAnswer": "Use a token bucket or sliding window per API key. Because there are several instances, the counts must be shared: store them in Redis and update them atomically, either INCR with an expiry for a fixed window or a Lua script implementing a token bucket or sliding window log, so every instance sees the same numbers. Middleware in each Go server checks the key and returns 429 with Retry-After and X-RateLimit headers when exhausted. Decide what happens when Redis is down: usually fail open with a per-instance golang.org/x/time/rate limiter as a safety net, and keep a small local cache to cut Redis round trips for hot keys.",
+      "followUp": "How would you avoid a Redis round trip on every single request?",
+      "explanation": {
+        "steps": [
+          "Request arrives with an API key.",
+          "Middleware runs an atomic check in Redis (Lua token bucket).",
+          "Allowed: pass to handler. Exhausted: 429 + Retry-After.",
+          "Redis down: fall back to a local limiter (fail open)."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "client (API key)",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "lb",
+              "label": "load balancer",
+              "kind": "service",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "Go instance A + middleware",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "Go instance B + middleware",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "r",
+              "label": "Redis (atomic Lua)",
+              "kind": "store",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "lb",
+              "label": ""
+            },
+            {
+              "from": "lb",
+              "to": "a",
+              "label": ""
+            },
+            {
+              "from": "lb",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "a",
+              "to": "r",
+              "label": "check & decrement"
+            },
+            {
+              "from": "b",
+              "to": "r",
+              "label": "check & decrement"
+            }
+          ],
+          "caption": "Shared, atomic counters let every instance enforce the same limit."
+        }
+      }
+    },
+    {
+      "id": "sd-job-queue",
+      "level": "senior",
+      "prompt": "Design a background job queue in Go for sending emails, with retries and no lost jobs if a worker crashes.",
+      "keyPoints": [
+        {
+          "point": "Persist jobs in a durable store (Postgres with SKIP LOCKED, Redis streams, or a broker)",
+          "weight": 3,
+          "keywords": [
+            "durable",
+            "postgres",
+            "skip locked",
+            "redis stream",
+            "sqs",
+            "kafka",
+            "rabbitmq"
+          ]
+        },
+        {
+          "point": "Workers claim jobs with a lease or visibility timeout so crashed jobs become visible again",
+          "weight": 3,
+          "keywords": [
+            "lease",
+            "visibility timeout",
+            "claim",
+            "ack"
+          ]
+        },
+        {
+          "point": "Retries with exponential backoff and a dead-letter queue after max attempts",
+          "weight": 2,
+          "keywords": [
+            "backoff",
+            "dead-letter",
+            "dead letter",
+            "max attempts"
+          ]
+        },
+        {
+          "point": "Idempotent job handlers because delivery is at-least-once",
+          "weight": 2,
+          "keywords": [
+            "idempotent",
+            "at-least-once",
+            "at least once"
+          ]
+        }
+      ],
+      "modelAnswer": "Store jobs durably: a Postgres jobs table where workers claim rows with SELECT ... FOR UPDATE SKIP LOCKED, or a broker like SQS, RabbitMQ or Redis Streams. A worker claims a job with a lease or visibility timeout and acknowledges it only after the email is sent; if the worker crashes, the lease expires and another worker picks it up. Failed jobs retry with exponential backoff up to a max attempts, then move to a dead-letter queue for inspection. Since delivery is at-least-once, handlers must be idempotent, for example recording a sent-message ID. In Go, each process runs a bounded worker pool with graceful shutdown that stops claiming new jobs and finishes in-flight ones.",
+      "followUp": "How would you prioritize password-reset emails over newsletters?",
+      "explanation": {
+        "steps": [
+          "API inserts a job row (status pending).",
+          "Workers claim with SKIP LOCKED and set a lease.",
+          "Success: mark done. Failure: reschedule with backoff.",
+          "Crash: lease expires, job is claimed again; too many failures: dead-letter."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "api",
+              "label": "API",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "q",
+              "label": "jobs table / broker",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w1",
+              "label": "worker pool A",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker pool B",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "smtp",
+              "label": "email provider",
+              "kind": "service",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "dlq",
+              "label": "dead-letter queue",
+              "kind": "store",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "api",
+              "to": "q",
+              "label": "enqueue"
+            },
+            {
+              "from": "q",
+              "to": "w1",
+              "label": "claim + lease"
+            },
+            {
+              "from": "q",
+              "to": "w2",
+              "label": "claim + lease"
+            },
+            {
+              "from": "w1",
+              "to": "smtp",
+              "label": "send"
+            },
+            {
+              "from": "w2",
+              "to": "dlq",
+              "label": "after max attempts",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Durable queue, leased claims, backoff, dead-letter."
+        }
+      }
+    },
+    {
+      "id": "sd-url-shortener",
+      "level": "mid",
+      "prompt": "Design a URL shortener in Go. How do you generate short codes and handle heavy read traffic?",
+      "keyPoints": [
+        {
+          "point": "Generate codes by base62-encoding a unique ID or random codes with collision checks",
+          "weight": 3,
+          "keywords": [
+            "base62",
+            "unique id",
+            "random",
+            "collision"
+          ]
+        },
+        {
+          "point": "Store code to URL mapping in a database with a unique index",
+          "weight": 2,
+          "keywords": [
+            "database",
+            "unique index",
+            "unique constraint"
+          ]
+        },
+        {
+          "point": "Reads dominate: cache hot codes in Redis or in-memory LRU",
+          "weight": 3,
+          "keywords": [
+            "cache",
+            "redis",
+            "lru"
+          ]
+        },
+        {
+          "point": "Redirect with 301/302 and count clicks asynchronously",
+          "weight": 2,
+          "keywords": [
+            "301",
+            "302",
+            "redirect",
+            "async"
+          ]
+        }
+      ],
+      "modelAnswer": "POST /shorten stores the long URL and returns a code. Generate codes by base62-encoding a unique ID (from a database sequence or a Snowflake-style generator) which never collides, or random 7-character codes checked against a unique index. Store code to URL in a database with a unique index. Reads vastly outnumber writes, so GET /{code} checks an in-memory LRU and Redis before the database, then returns a 302 (or 301 if you don't need analytics). Count clicks asynchronously by pushing events to a channel or queue instead of writing on the hot path.",
+      "followUp": "How would you stop people from enumerating sequential codes?",
+      "explanation": {
+        "steps": [
+          "POST: get unique ID → base62 → code.",
+          "Save code → URL with a unique index.",
+          "GET /code: LRU → Redis → DB.",
+          "302 redirect; click event goes to a queue."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "browser",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "svc",
+              "label": "Go service",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "lru",
+              "label": "in-memory LRU",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "r",
+              "label": "Redis",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "db",
+              "label": "DB (code → url)",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "q",
+              "label": "click events",
+              "kind": "channel",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "svc",
+              "label": "GET /aZ3k9"
+            },
+            {
+              "from": "svc",
+              "to": "lru",
+              "label": "1st"
+            },
+            {
+              "from": "svc",
+              "to": "r",
+              "label": "2nd"
+            },
+            {
+              "from": "svc",
+              "to": "db",
+              "label": "miss"
+            },
+            {
+              "from": "svc",
+              "to": "q",
+              "label": "async count",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Cache layers absorb the read-heavy traffic."
+        }
+      }
+    },
+    {
+      "id": "sd-concurrent-crawler",
+      "level": "mid",
+      "prompt": "Design a concurrent web crawler in Go that doesn't fetch the same URL twice and is polite to sites (Go Tour's crawler exercise, grown up).",
+      "keyPoints": [
+        {
+          "point": "A worker pool of fetchers with bounded concurrency",
+          "weight": 3,
+          "keywords": [
+            "worker pool",
+            "bounded",
+            "concurrency",
+            "semaphore"
+          ]
+        },
+        {
+          "point": "A visited set guarded by a mutex (or sync.Map) to skip duplicates",
+          "weight": 3,
+          "keywords": [
+            "visited",
+            "mutex",
+            "sync.map",
+            "seen"
+          ]
+        },
+        {
+          "point": "Per-domain rate limiting and robots.txt",
+          "weight": 2,
+          "keywords": [
+            "per-domain",
+            "robots",
+            "rate limit",
+            "polite"
+          ]
+        },
+        {
+          "point": "Depth limit, context cancellation and a way to know when all work is done",
+          "weight": 2,
+          "keywords": [
+            "depth",
+            "context",
+            "waitgroup",
+            "done"
+          ]
+        }
+      ],
+      "modelAnswer": "Keep a frontier channel of URLs with depth, and a bounded pool of fetcher goroutines. Before fetching, check and insert the URL in a visited set guarded by a mutex (or sync.Map with LoadOrStore) so no URL is fetched twice. Be polite: a per-domain rate limiter (a map of rate.Limiter) and respect robots.txt. Enforce a max depth, pass a context for cancellation and timeouts, and track outstanding work with a WaitGroup or counter so you know when the crawl is finished and can close the frontier.",
+      "followUp": "How do you detect that the crawl is finished when workers keep discovering new URLs?",
+      "explanation": {
+        "steps": [
+          "Seed URL goes into the frontier.",
+          "Worker takes a URL, checks visited (LoadOrStore).",
+          "Waits on that domain's limiter, fetches, parses links.",
+          "New links (depth+1) go back to the frontier; WaitGroup tracks pending work."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "fr",
+              "label": "frontier chan",
+              "kind": "channel",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "fetcher pool",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "v",
+              "label": "visited set (mutex)",
+              "kind": "store",
+              "col": 1,
+              "row": 3
+            },
+            {
+              "id": "lim",
+              "label": "per-domain limiters",
+              "kind": "store",
+              "col": 2,
+              "row": 3
+            },
+            {
+              "id": "web",
+              "label": "websites",
+              "kind": "service",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "fr",
+              "to": "w",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "v",
+              "label": "LoadOrStore"
+            },
+            {
+              "from": "w",
+              "to": "lim",
+              "label": "Wait"
+            },
+            {
+              "from": "w",
+              "to": "web",
+              "label": "GET"
+            },
+            {
+              "from": "w",
+              "to": "fr",
+              "label": "new links",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Bounded fetchers, a shared visited set, per-domain politeness."
+        }
+      }
+    },
+    {
+      "id": "sd-cache",
+      "level": "senior",
+      "prompt": "Design an in-process cache in Go for a read-heavy service. How do you handle expiry, concurrency and the thundering herd?",
+      "keyPoints": [
+        {
+          "point": "Map plus RWMutex (or sharded maps) for concurrent reads",
+          "weight": 3,
+          "keywords": [
+            "rwmutex",
+            "shard",
+            "sync.map"
+          ]
+        },
+        {
+          "point": "TTL per entry and a size bound with LRU eviction",
+          "weight": 3,
+          "keywords": [
+            "ttl",
+            "lru",
+            "evict",
+            "expir"
+          ]
+        },
+        {
+          "point": "singleflight to collapse concurrent misses for the same key",
+          "weight": 3,
+          "keywords": [
+            "singleflight",
+            "thundering herd",
+            "collapse"
+          ]
+        },
+        {
+          "point": "Background cleanup goroutine with a stop method",
+          "weight": 1,
+          "keywords": [
+            "background",
+            "cleanup",
+            "janitor",
+            "stop"
+          ]
+        }
+      ],
+      "modelAnswer": "Store entries in a map guarded by an RWMutex, or shard it into N maps by key hash to cut lock contention under heavy reads. Each entry has an expiry time, checked on read, plus a background janitor goroutine (with a Stop method) that removes expired entries, and a size bound with LRU eviction so memory can't grow forever. For the thundering herd, when a hot key expires and a thousand requests miss at once, wrap loads in golang.org/x/sync/singleflight so only one goroutine hits the database and the rest share its result.",
+      "followUp": "How would you keep several instances' caches from serving stale data after an update?",
+      "explanation": {
+        "steps": [
+          "Get: RLock, check entry and expiry.",
+          "Miss: singleflight.Do(key, load) so only one load runs.",
+          "Store with TTL; evict LRU when over size.",
+          "Janitor goroutine cleans expired entries."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "r1",
+              "label": "request",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "r2",
+              "label": "request",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "r3",
+              "label": "request",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "sf",
+              "label": "singleflight.Do(key)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "db",
+              "label": "database",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "cache (RWMutex, TTL, LRU)",
+              "kind": "store",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "r1",
+              "to": "sf",
+              "label": "miss"
+            },
+            {
+              "from": "r2",
+              "to": "sf",
+              "label": "wait",
+              "style": "dashed"
+            },
+            {
+              "from": "r3",
+              "to": "sf",
+              "label": "wait",
+              "style": "dashed"
+            },
+            {
+              "from": "sf",
+              "to": "db",
+              "label": "one load"
+            },
+            {
+              "from": "sf",
+              "to": "c",
+              "label": "store"
+            }
+          ],
+          "caption": "singleflight turns a thousand misses into one load."
+        }
+      }
+    },
+    {
+      "id": "sd-websocket-chat",
+      "level": "senior",
+      "prompt": "Design a chat server in Go using WebSockets that scales beyond one instance.",
+      "keyPoints": [
+        {
+          "point": "One goroutine (or reader/writer pair) per connection with a buffered send channel",
+          "weight": 3,
+          "keywords": [
+            "per connection",
+            "reader",
+            "writer",
+            "send channel"
+          ]
+        },
+        {
+          "point": "A hub manages rooms and fans messages out to local connections",
+          "weight": 3,
+          "keywords": [
+            "hub",
+            "room",
+            "fan"
+          ]
+        },
+        {
+          "point": "Cross-instance delivery with Redis pub/sub, NATS or Kafka",
+          "weight": 2,
+          "keywords": [
+            "redis",
+            "nats",
+            "kafka",
+            "pub/sub",
+            "pubsub"
+          ]
+        },
+        {
+          "point": "Handle slow clients, heartbeats/pings and persistence of history",
+          "weight": 2,
+          "keywords": [
+            "slow",
+            "ping",
+            "heartbeat",
+            "persist",
+            "history"
+          ]
+        }
+      ],
+      "modelAnswer": "Each WebSocket connection gets a reader goroutine and a writer goroutine with a buffered send channel, so a slow socket never blocks others; if its buffer fills, disconnect it. A hub goroutine (or a mutex-guarded map) tracks which connections are in which room and fans messages out to them. To scale across instances, every instance publishes room messages to Redis pub/sub or NATS and subscribes to the rooms its local users are in, then delivers locally. Add ping/pong heartbeats to detect dead connections and persist history to a database asynchronously.",
+      "followUp": "How would you guarantee message order within a room?",
+      "explanation": {
+        "steps": [
+          "Client connects: start reader and writer goroutines.",
+          "Message arrives: publish to the room's topic in NATS/Redis.",
+          "Every instance with members in that room receives it.",
+          "Its hub pushes to each member's send channel."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "u1",
+              "label": "user A (ws)",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "i1",
+              "label": "instance 1: hub",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "bus",
+              "label": "Redis / NATS pub-sub",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "i2",
+              "label": "instance 2: hub",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "u2",
+              "label": "user B (ws)",
+              "kind": "service",
+              "col": 0,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "u1",
+              "to": "i1",
+              "label": "message"
+            },
+            {
+              "from": "i1",
+              "to": "bus",
+              "label": "publish room:42"
+            },
+            {
+              "from": "bus",
+              "to": "i2",
+              "label": "subscribe room:42"
+            },
+            {
+              "from": "i2",
+              "to": "u2",
+              "label": "send chan → socket"
+            }
+          ],
+          "caption": "A pub/sub bus connects hubs on different instances."
+        }
+      }
+    },
+    {
+      "id": "sd-idempotent-payments",
+      "level": "senior",
+      "prompt": "Design a payment API in Go so a client retrying after a timeout never charges the customer twice.",
+      "keyPoints": [
+        {
+          "point": "Client sends an Idempotency-Key header per logical payment",
+          "weight": 3,
+          "keywords": [
+            "idempotency key",
+            "idempotency-key"
+          ]
+        },
+        {
+          "point": "Server stores the key with the request hash and result in a unique-indexed table",
+          "weight": 3,
+          "keywords": [
+            "unique",
+            "store the key",
+            "table",
+            "result"
+          ]
+        },
+        {
+          "point": "A repeat with the same key returns the stored result instead of charging again",
+          "weight": 2,
+          "keywords": [
+            "stored result",
+            "same response",
+            "return the"
+          ]
+        },
+        {
+          "point": "Handle concurrent duplicates with a lock or insert-first, and expire old keys",
+          "weight": 2,
+          "keywords": [
+            "concurrent",
+            "lock",
+            "expire",
+            "in progress"
+          ]
+        }
+      ],
+      "modelAnswer": "The client generates an Idempotency-Key per logical payment and sends it on every retry. The server inserts the key, with a hash of the request body, into a table with a unique index before doing anything, marking it in progress; a concurrent duplicate hits the unique constraint and waits or gets 409. After charging the provider, the server stores the response with the key. Any retry with the same key returns the stored result instead of charging again, and a retry with the same key but a different body is rejected. Old keys expire after, say, 24 hours.",
+      "followUp": "What if the server crashes after charging the provider but before saving the result?",
+      "explanation": {
+        "steps": [
+          "Client: POST /payments with Idempotency-Key: abc.",
+          "Server: insert key (unique). Duplicate in progress? 409.",
+          "Charge provider; save response under abc.",
+          "Retry with abc: return the saved response, no second charge."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "c",
+              "label": "client",
+              "kind": "service"
+            },
+            {
+              "id": "api",
+              "label": "payments API",
+              "kind": "func"
+            },
+            {
+              "id": "db",
+              "label": "idempotency table",
+              "kind": "store"
+            },
+            {
+              "id": "p",
+              "label": "card provider",
+              "kind": "service"
+            }
+          ],
+          "messages": [
+            {
+              "from": "c",
+              "to": "api",
+              "label": "POST key=abc"
+            },
+            {
+              "from": "api",
+              "to": "db",
+              "label": "insert abc (in progress)"
+            },
+            {
+              "from": "api",
+              "to": "p",
+              "label": "charge"
+            },
+            {
+              "from": "api",
+              "to": "db",
+              "label": "save result"
+            },
+            {
+              "from": "c",
+              "to": "api",
+              "label": "retry key=abc (timeout)"
+            },
+            {
+              "from": "api",
+              "to": "db",
+              "label": "found abc → stored result"
+            },
+            {
+              "from": "api",
+              "to": "c",
+              "label": "same response, no new charge"
+            }
+          ],
+          "caption": "The key makes retries return the first result."
+        }
+      }
+    },
+    {
+      "id": "sd-graceful-microservice",
+      "level": "mid",
+      "prompt": "What does a production-ready Go microservice need besides its business logic?",
+      "keyPoints": [
+        {
+          "point": "Health checks: liveness and readiness endpoints",
+          "weight": 3,
+          "keywords": [
+            "health",
+            "liveness",
+            "readiness"
+          ]
+        },
+        {
+          "point": "Graceful shutdown on SIGTERM with timeouts",
+          "weight": 2,
+          "keywords": [
+            "graceful",
+            "sigterm",
+            "shutdown"
+          ]
+        },
+        {
+          "point": "Observability: structured logs (slog), metrics (Prometheus), tracing (OpenTelemetry)",
+          "weight": 3,
+          "keywords": [
+            "slog",
+            "metric",
+            "prometheus",
+            "tracing",
+            "opentelemetry",
+            "structured log"
+          ]
+        },
+        {
+          "point": "Timeouts on servers and clients, config from env, and limits",
+          "weight": 2,
+          "keywords": [
+            "timeout",
+            "config",
+            "env"
+          ]
+        }
+      ],
+      "modelAnswer": "Beyond handlers it needs liveness and readiness endpoints for the orchestrator, graceful shutdown on SIGTERM that stops accepting traffic and drains in-flight requests within a deadline, and observability: structured logs with log/slog including request IDs, Prometheus metrics for rate, errors and latency, and OpenTelemetry tracing across calls. It needs timeouts everywhere (http.Server ReadHeaderTimeout, client timeouts, context deadlines), configuration from the environment validated at startup, panic recovery middleware, and limits like max body size and rate limiting.",
+      "followUp": "Why should readiness fail during shutdown before the server stops?",
+      "explanation": {
+        "steps": [
+          "/healthz (alive) and /readyz (ready for traffic).",
+          "slog with request IDs; Prometheus metrics; traces.",
+          "Timeouts on server, clients and contexts.",
+          "SIGTERM: readiness fails, drain, exit."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "svc",
+              "label": "Go service",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "/healthz, /readyz",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "o",
+              "label": "slog + metrics + traces",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "t",
+              "label": "timeouts + limits",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "g",
+              "label": "graceful shutdown",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "svc",
+              "to": "h",
+              "label": ""
+            },
+            {
+              "from": "svc",
+              "to": "o",
+              "label": ""
+            },
+            {
+              "from": "svc",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "svc",
+              "to": "g",
+              "label": ""
+            }
+          ],
+          "caption": "The operational pieces every service needs."
+        }
+      }
+    },
+    {
+      "id": "sd-leaderboard",
+      "level": "mid",
+      "prompt": "Design a real-time leaderboard for a game with millions of players. Where does Go fit?",
+      "keyPoints": [
+        {
+          "point": "Use a sorted set (Redis ZSET) for scores and ranks",
+          "weight": 3,
+          "keywords": [
+            "sorted set",
+            "zset",
+            "zadd",
+            "redis"
+          ]
+        },
+        {
+          "point": "Get top N and a player's rank in O(log n)",
+          "weight": 2,
+          "keywords": [
+            "log n",
+            "top n",
+            "rank",
+            "zrevrank"
+          ]
+        },
+        {
+          "point": "Go services batch score updates and push changes to clients over WebSockets or SSE",
+          "weight": 3,
+          "keywords": [
+            "batch",
+            "websocket",
+            "sse",
+            "push"
+          ]
+        },
+        {
+          "point": "Persist scores durably and rebuild the cache if Redis is lost",
+          "weight": 2,
+          "keywords": [
+            "persist",
+            "durable",
+            "rebuild",
+            "database"
+          ]
+        }
+      ],
+      "modelAnswer": "Keep scores in a Redis sorted set: ZADD updates a score, ZREVRANGE gets the top N, and ZREVRANK gives a player's rank, all in O(log n). Go API servers accept score events, batch them (a goroutine flushing every 100 ms with pipelined ZADDs), and persist them durably in a database so the sorted set can be rebuilt if Redis is lost. For real time, a Go fan-out service pushes top-10 changes to connected clients over WebSockets or server-sent events, throttled to a few updates per second per client.",
+      "followUp": "How would you shard the leaderboard by region or season?",
+      "explanation": {
+        "steps": [
+          "Game sends score events.",
+          "Go service batches and pipelines ZADD.",
+          "Reads: ZREVRANGE top 10, ZREVRANK for a player.",
+          "Pushes changes to clients; database keeps the truth."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g",
+              "label": "game clients",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "api",
+              "label": "Go score API (batcher)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "z",
+              "label": "Redis ZSET",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "db",
+              "label": "database",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "push",
+              "label": "Go push service (WS/SSE)",
+              "kind": "func",
+              "col": 3,
+              "row": 0
+            }
+          ],
+          "edges": [
+            {
+              "from": "g",
+              "to": "api",
+              "label": "score events"
+            },
+            {
+              "from": "api",
+              "to": "z",
+              "label": "ZADD (pipelined)"
+            },
+            {
+              "from": "api",
+              "to": "db",
+              "label": "persist"
+            },
+            {
+              "from": "z",
+              "to": "push",
+              "label": "top 10"
+            },
+            {
+              "from": "push",
+              "to": "g",
+              "label": "live updates",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Sorted set for ranks, Go for batching and pushing."
+        }
+      }
+    },
+    {
+      "id": "sd-file-processing",
+      "level": "mid",
+      "prompt": "Users upload large CSV files (1 GB) to process. Design it in Go without running out of memory.",
+      "keyPoints": [
+        {
+          "point": "Stream the file instead of loading it: encoding/csv Reader over the request body or object storage",
+          "weight": 3,
+          "keywords": [
+            "stream",
+            "encoding/csv",
+            "reader",
+            "io.reader"
+          ]
+        },
+        {
+          "point": "Upload to object storage first, then process asynchronously via a job",
+          "weight": 3,
+          "keywords": [
+            "object storage",
+            "s3",
+            "async",
+            "job"
+          ]
+        },
+        {
+          "point": "Process rows with a bounded worker pool and batch database writes",
+          "weight": 2,
+          "keywords": [
+            "worker pool",
+            "batch",
+            "bounded"
+          ]
+        },
+        {
+          "point": "Report progress and per-row errors; make it resumable",
+          "weight": 2,
+          "keywords": [
+            "progress",
+            "errors",
+            "resum"
+          ]
+        }
+      ],
+      "modelAnswer": "Never read the whole file into memory. Accept the upload by streaming it straight to object storage (or use a presigned URL so the client uploads directly), create a job, and respond 202 with a job ID. A worker then streams the object with encoding/csv's Reader, which reads one record at a time, sends rows to a bounded worker pool for validation and transformation, and batches database writes. Track progress (rows done) and collect per-row errors for a downloadable report, and checkpoint the last processed row so a crash can resume.",
+      "followUp": "How would you validate the header row before accepting the whole upload?",
+      "explanation": {
+        "steps": [
+          "Client uploads to object storage; API creates a job, returns 202.",
+          "Worker opens the object as a stream.",
+          "csv.Reader yields one row at a time into a bounded pool.",
+          "Batched inserts; progress and errors saved per job."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "u",
+              "label": "user",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "api",
+              "label": "API → 202 + job id",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "object storage",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "w",
+              "label": "job worker: csv.Reader stream",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "db",
+              "label": "DB (batched)",
+              "kind": "store",
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "u",
+              "to": "s3",
+              "label": "upload (presigned)"
+            },
+            {
+              "from": "u",
+              "to": "api",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "s3",
+              "label": "stream read"
+            },
+            {
+              "from": "w",
+              "to": "db",
+              "label": "batch insert"
+            }
+          ],
+          "caption": "Stream, process async, batch writes; memory stays flat."
+        }
+      }
+    }
+  ]
+}

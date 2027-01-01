@@ -1,0 +1,879 @@
+{
+  "topic": {
+    "id": "testing",
+    "name": "Testing",
+    "reference": ".agents/skills/golang-pro/references/testing.md"
+  },
+  "questions": [
+    {
+      "id": "test-table",
+      "level": "mid",
+      "prompt": "What are table-driven tests, and why are they the preferred style in Go?",
+      "keyPoints": [
+        {
+          "point": "A slice of test cases (struct with name, input, expected) looped over",
+          "weight": 3,
+          "keywords": [
+            "table",
+            "slice of",
+            "cases",
+            "struct"
+          ]
+        },
+        {
+          "point": "Each case runs as a subtest with t.Run and a name",
+          "weight": 3,
+          "keywords": [
+            "t.run",
+            "subtest",
+            "sub-test"
+          ]
+        },
+        {
+          "point": "Adding cases is cheap and failures show which case broke",
+          "weight": 2,
+          "keywords": [
+            "add a case",
+            "add case",
+            "new case",
+            "name",
+            "readab"
+          ]
+        },
+        {
+          "point": "Subtests can run with t.Parallel",
+          "weight": 1,
+          "keywords": [
+            "t.parallel",
+            "parallel"
+          ]
+        }
+      ],
+      "modelAnswer": "A table-driven test declares a slice of structs, each with a name, inputs and expected output, then loops over it calling t.Run(tt.name, ...) so each case is its own subtest. Adding a case is one line, the failure message names the case, and you can run one with -run 'TestX/case_name'. Subtests can call t.Parallel() when cases are independent. It keeps tests compact and pushes you to think about edge cases as rows.",
+      "followUp": "What do you need to watch for when combining t.Parallel with a loop variable in older Go versions?",
+      "explanation": {
+        "steps": [
+          "Write a slice of structs, one per case: name, input, want.",
+          "Loop over it and call t.Run(tc.name, ...) so each case is its own subtest.",
+          "Failures name the exact case, and you can run one with -run.",
+          "New edge cases are one new row."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "tbl",
+              "label": "tests := []struct{...}",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "loop",
+              "label": "for _, tc := range tests",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r1",
+              "label": "t.Run(\"empty\")",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "r2",
+              "label": "t.Run(\"unicode\")",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "r3",
+              "label": "t.Run(\"too long\")",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "tbl",
+              "to": "loop",
+              "label": ""
+            },
+            {
+              "from": "loop",
+              "to": "r1",
+              "label": ""
+            },
+            {
+              "from": "loop",
+              "to": "r2",
+              "label": ""
+            },
+            {
+              "from": "loop",
+              "to": "r3",
+              "label": ""
+            }
+          ],
+          "caption": "One table, one loop, one named subtest per row."
+        }
+      }
+    },
+    {
+      "id": "test-deps",
+      "level": "senior",
+      "prompt": "How do you test code that depends on a database or an external HTTP service?",
+      "keyPoints": [
+        {
+          "point": "Depend on a small interface and inject a fake or stub in unit tests",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "fake",
+            "mock",
+            "stub",
+            "inject"
+          ]
+        },
+        {
+          "point": "Use net/http/httptest for HTTP servers and clients",
+          "weight": 3,
+          "keywords": [
+            "httptest"
+          ]
+        },
+        {
+          "point": "Keep real-dependency integration tests separate with build tags or -short",
+          "weight": 2,
+          "keywords": [
+            "build tag",
+            "-short",
+            "integration",
+            "testcontainers",
+            "docker"
+          ]
+        }
+      ],
+      "modelAnswer": "In unit tests the code depends on a small interface, like a UserStore, and I inject an in-memory fake, so tests are fast and deterministic. For HTTP clients, httptest.NewServer gives a real server with canned responses; for handlers, httptest.NewRecorder captures the response. Real database or service tests live in separate integration tests, gated by a build tag or testing.Short(), often running against a container in CI.",
+      "followUp": "What are the risks of mocking too much?",
+      "explanation": {
+        "steps": [
+          "Make the code depend on a small interface, not the concrete client.",
+          "In unit tests, pass an in-memory fake that implements it.",
+          "For HTTP, start httptest.NewServer with canned responses and point the client at its URL.",
+          "Keep tests against the real database separate, behind a build tag or testing.Short()."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "code",
+              "label": "UserService",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "UserStore interface",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "fake",
+              "label": "in-memory fake",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "real",
+              "label": "Postgres (integration)",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "h",
+              "label": "httptest.Server",
+              "kind": "service",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "code",
+              "to": "i",
+              "label": ""
+            },
+            {
+              "from": "fake",
+              "to": "i",
+              "label": "unit tests"
+            },
+            {
+              "from": "real",
+              "to": "i",
+              "label": "-tags=integration",
+              "style": "dashed"
+            },
+            {
+              "from": "code",
+              "to": "h",
+              "label": "HTTP client calls"
+            }
+          ],
+          "caption": "Fakes for fast unit tests, real dependencies only in integration tests."
+        }
+      }
+    },
+    {
+      "id": "test-bench",
+      "level": "senior",
+      "prompt": "How do you write and read a Go benchmark, including allocations?",
+      "keyPoints": [
+        {
+          "point": "func BenchmarkX(b *testing.B) looping b.N times or using b.Loop",
+          "weight": 3,
+          "keywords": [
+            "b.n",
+            "b.loop",
+            "benchmark",
+            "testing.b"
+          ]
+        },
+        {
+          "point": "Measure allocations with -benchmem or b.ReportAllocs",
+          "weight": 3,
+          "keywords": [
+            "benchmem",
+            "reportallocs",
+            "allocs",
+            "allocation"
+          ]
+        },
+        {
+          "point": "Exclude setup with b.ResetTimer",
+          "weight": 1,
+          "keywords": [
+            "resettimer",
+            "reset timer"
+          ]
+        },
+        {
+          "point": "Compare runs statistically with benchstat",
+          "weight": 2,
+          "keywords": [
+            "benchstat",
+            "compare",
+            "-count"
+          ]
+        }
+      ],
+      "modelAnswer": "A benchmark is `func BenchmarkParse(b *testing.B)` whose body runs the code in `for b.Loop()` (or `for i := 0; i < b.N; i++` in older code). Run it with `go test -bench=. -benchmem` to see ns/op, B/op and allocs/op, or call b.ReportAllocs(). Do expensive setup before b.ResetTimer(). To claim an improvement, run with -count=10 before and after and compare with benchstat so noise doesn't fool you.",
+      "followUp": "How do you stop the compiler from optimizing away the code you are benchmarking?",
+      "explanation": {
+        "steps": [
+          "Write func BenchmarkX(b *testing.B) and put the work in for b.Loop() (or a b.N loop).",
+          "Run go test -bench=. -benchmem to see ns/op, B/op and allocs/op.",
+          "Put setup before b.ResetTimer() so it isn't measured.",
+          "Run with -count=10 before and after a change and compare with benchstat."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "w",
+              "label": "write BenchmarkX",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "go test -bench -benchmem -count=10",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "o",
+              "label": "ns/op  B/op  allocs/op",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "bs",
+              "label": "benchstat old new",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "w",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "r",
+              "to": "o",
+              "label": ""
+            },
+            {
+              "from": "o",
+              "to": "bs",
+              "label": "compare"
+            }
+          ],
+          "caption": "Measure, repeat, compare statistically."
+        }
+      }
+    },
+    {
+      "id": "test-fuzz",
+      "level": "senior",
+      "prompt": "What is fuzzing in Go, and what kind of bugs does it find?",
+      "keyPoints": [
+        {
+          "point": "Fuzz tests are func FuzzX(f *testing.F) with seeds from f.Add and a body in f.Fuzz",
+          "weight": 3,
+          "keywords": [
+            "f.fuzz",
+            "f.add",
+            "testing.f",
+            "seed"
+          ]
+        },
+        {
+          "point": "The engine mutates inputs to find edge cases, panics and crashes",
+          "weight": 3,
+          "keywords": [
+            "edge case",
+            "panic",
+            "crash",
+            "unexpected input",
+            "random input",
+            "mutat"
+          ]
+        },
+        {
+          "point": "Run with go test -fuzz",
+          "weight": 1,
+          "keywords": [
+            "-fuzz"
+          ]
+        },
+        {
+          "point": "Failing inputs are saved under testdata and replayed as regular tests",
+          "weight": 2,
+          "keywords": [
+            "testdata",
+            "corpus",
+            "regression"
+          ]
+        }
+      ],
+      "modelAnswer": "Go has native fuzzing: `func FuzzParse(f *testing.F)` adds seed inputs with f.Add and checks a property in f.Fuzz(func(t *testing.T, in string) {...}). `go test -fuzz=FuzzParse` mutates inputs looking for panics, crashes or broken invariants such as round-trip encode/decode mismatches. Any failing input is written to testdata/fuzz and then runs as a normal regression test with plain go test. It is great for parsers, decoders and anything handling untrusted input.",
+      "followUp": "What property would you fuzz for a JSON encoder and decoder pair?",
+      "explanation": {
+        "steps": [
+          "A fuzz test is func FuzzX(f *testing.F): seed inputs with f.Add, then check a property in f.Fuzz.",
+          "go test -fuzz=FuzzX keeps mutating inputs, looking for panics or broken properties.",
+          "A failing input is saved under testdata/fuzz and reruns as a normal test.",
+          "Good properties: decode(encode(x)) == x, no panic on any input."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "seed",
+              "label": "f.Add seeds",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "mut",
+              "label": "mutator",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "t",
+              "label": "f.Fuzz property",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "bug",
+              "label": "crash → testdata/fuzz",
+              "kind": "store",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "seed",
+              "to": "mut",
+              "label": ""
+            },
+            {
+              "from": "mut",
+              "to": "t",
+              "label": "random inputs"
+            },
+            {
+              "from": "t",
+              "to": "mut",
+              "label": "ok, keep going",
+              "style": "dashed"
+            },
+            {
+              "from": "t",
+              "to": "bug",
+              "label": "failure saved"
+            }
+          ],
+          "caption": "The fuzzer mutates seeds until a property fails, then saves the input."
+        }
+      }
+    },
+    {
+      "id": "test-race",
+      "level": "mid",
+      "prompt": "How does the race detector work, and when should you run it?",
+      "keyPoints": [
+        {
+          "point": "Enable it with the -race flag on go test, build or run",
+          "weight": 2,
+          "keywords": [
+            "-race"
+          ]
+        },
+        {
+          "point": "It instruments memory access at runtime and reports unsynchronized concurrent access",
+          "weight": 3,
+          "keywords": [
+            "runtime",
+            "instrument",
+            "concurrent access",
+            "unsynchronized",
+            "data race"
+          ]
+        },
+        {
+          "point": "It only finds races on code paths that actually execute",
+          "weight": 3,
+          "keywords": [
+            "execut",
+            "only finds",
+            "only detect",
+            "coverage",
+            "paths"
+          ]
+        },
+        {
+          "point": "Run it in CI and in tests of concurrent code",
+          "weight": 1,
+          "keywords": [
+            "ci",
+            "pipeline"
+          ]
+        }
+      ],
+      "modelAnswer": "The race detector is enabled with -race. It instruments every memory access at runtime and reports when two goroutines access the same memory without synchronization and at least one is a write. It has no false positives, but it only finds races on paths that actually run, so it is only as good as your tests' coverage of concurrent code. It slows code down several times, so I always run go test -race in CI and occasionally in a staging build.",
+      "followUp": "Why doesn't a clean -race run prove your code is race-free?",
+      "explanation": {
+        "steps": [
+          "Build or test with -race and the compiler adds checks around every memory access.",
+          "At runtime it reports two goroutines touching the same memory, at least one writing, with no synchronization.",
+          "It only sees code that actually runs, so it depends on your tests exercising concurrency.",
+          "Run it in CI; it is slower, so not in production builds."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "g1",
+              "label": "goroutine A",
+              "kind": "goroutine"
+            },
+            {
+              "id": "m",
+              "label": "counter",
+              "kind": "store"
+            },
+            {
+              "id": "g2",
+              "label": "goroutine B",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "g1",
+              "to": "m",
+              "label": "read counter"
+            },
+            {
+              "from": "g2",
+              "to": "m",
+              "label": "write counter"
+            },
+            {
+              "from": "m",
+              "to": "g1",
+              "label": "DATA RACE reported",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Unsynchronized read and write from two goroutines: -race reports it when the path runs."
+        }
+      }
+    },
+    {
+      "id": "test-helpers",
+      "level": "mid",
+      "prompt": "What do t.Helper, t.Cleanup and t.TempDir do, and why use them?",
+      "keyPoints": [
+        {
+          "point": "t.Helper marks a function as a helper so failures report the caller's line",
+          "weight": 3,
+          "keywords": [
+            "t.helper",
+            "caller's line",
+            "line number"
+          ]
+        },
+        {
+          "point": "t.Cleanup registers teardown that runs when the test and its subtests finish",
+          "weight": 3,
+          "keywords": [
+            "t.cleanup",
+            "teardown",
+            "after the test"
+          ]
+        },
+        {
+          "point": "t.TempDir gives a per-test temporary directory removed automatically",
+          "weight": 2,
+          "keywords": [
+            "t.tempdir",
+            "temporary directory",
+            "removed"
+          ]
+        },
+        {
+          "point": "They keep tests isolated and readable",
+          "weight": 2,
+          "keywords": [
+            "isolat",
+            "readable",
+            "clean"
+          ]
+        }
+      ],
+      "modelAnswer": "t.Helper() marks a function as a test helper, so when an assertion inside it fails, the reported file and line point at the test that called it. t.Cleanup(func) registers teardown that runs after the test and all its subtests finish, in LIFO order, which is cleaner than defer in helpers that create resources. t.TempDir() returns a fresh temporary directory per test that's removed automatically. Together they keep tests isolated and readable without manual setup and teardown code.",
+      "followUp": "How does t.Setenv interact with t.Parallel?",
+      "explanation": {
+        "steps": [
+          "Helper: newTestDB(t) calls t.Helper().",
+          "It creates a DB in t.TempDir().",
+          "It registers t.Cleanup(db.Close).",
+          "A failure inside points to the test line, and cleanup always runs."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "t",
+              "label": "TestX",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "newTestDB(t) + t.Helper()",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "d",
+              "label": "t.TempDir()",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "t.Cleanup(db.Close)",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "t",
+              "to": "h",
+              "label": ""
+            },
+            {
+              "from": "h",
+              "to": "d",
+              "label": ""
+            },
+            {
+              "from": "h",
+              "to": "c",
+              "label": "runs after test"
+            }
+          ],
+          "caption": "Helpers report the caller's line and register their own cleanup."
+        }
+      }
+    },
+    {
+      "id": "test-golden",
+      "level": "mid",
+      "prompt": "What are golden files in tests, and how do you update them?",
+      "keyPoints": [
+        {
+          "point": "The expected output is stored in a file under testdata and compared with the actual output",
+          "weight": 3,
+          "keywords": [
+            "testdata",
+            "expected output",
+            "compare",
+            "file"
+          ]
+        },
+        {
+          "point": "An -update flag rewrites the golden files",
+          "weight": 3,
+          "keywords": [
+            "-update",
+            "flag",
+            "rewrite"
+          ]
+        },
+        {
+          "point": "Good for large outputs like rendered templates, JSON or CLI output",
+          "weight": 2,
+          "keywords": [
+            "large",
+            "template",
+            "json",
+            "cli"
+          ]
+        },
+        {
+          "point": "Review golden diffs in code review",
+          "weight": 2,
+          "keywords": [
+            "review",
+            "diff"
+          ]
+        }
+      ],
+      "modelAnswer": "A golden file test stores the expected output in a file under testdata, say testdata/report.golden, and compares the actual output against it. A package-level flag, var update = flag.Bool(\"update\", false, ...), lets you run go test -update to rewrite the golden files when the change is intended. It suits large outputs like rendered templates, JSON responses or CLI output where inline expectations would be unreadable. The golden diffs show up in code review, so reviewers see exactly how output changed.",
+      "followUp": "How do you keep golden tests from passing when someone blindly runs -update?",
+      "explanation": {
+        "steps": [
+          "Generate output in the test.",
+          "Read testdata/name.golden.",
+          "Compare; on mismatch show a diff.",
+          "go test -update rewrites the file for intended changes."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "code",
+              "label": "render()",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "g",
+              "label": "testdata/report.golden",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "cmp",
+              "label": "compare + diff",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "up",
+              "label": "go test -update",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "code",
+              "to": "cmp",
+              "label": "actual"
+            },
+            {
+              "from": "g",
+              "to": "cmp",
+              "label": "expected"
+            },
+            {
+              "from": "up",
+              "to": "g",
+              "label": "rewrite",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Expected output lives in a file you can update on purpose."
+        }
+      }
+    },
+    {
+      "id": "test-parallel",
+      "level": "mid",
+      "prompt": "When should tests use t.Parallel, and what can go wrong?",
+      "keyPoints": [
+        {
+          "point": "t.Parallel lets independent tests and subtests run concurrently, speeding up the suite",
+          "weight": 3,
+          "keywords": [
+            "concurrent",
+            "speed",
+            "independent"
+          ]
+        },
+        {
+          "point": "Shared global state or environment variables cause flaky tests",
+          "weight": 3,
+          "keywords": [
+            "shared",
+            "global",
+            "flaky",
+            "setenv"
+          ]
+        },
+        {
+          "point": "Before Go 1.22, subtests needed tt := tt to capture the loop variable",
+          "weight": 2,
+          "keywords": [
+            "tt := tt",
+            "loop variable",
+            "1.22"
+          ]
+        },
+        {
+          "point": "Run with -race to catch races in code under test",
+          "weight": 2,
+          "keywords": [
+            "-race"
+          ]
+        }
+      ],
+      "modelAnswer": "Call t.Parallel() at the start of independent tests and subtests so they run concurrently, which speeds up suites with I/O or sleeps. It goes wrong when tests share global state, files, ports or environment variables; t.Setenv actually refuses to run in parallel tests. Before Go 1.22, parallel subtests in a loop had to copy the loop variable with tt := tt, or they'd all test the last case. Run the suite with -race, since parallel tests often expose real races in the code under test.",
+      "followUp": "How do you limit how many parallel tests run at once?",
+      "explanation": {
+        "steps": [
+          "Mark independent tests with t.Parallel().",
+          "They pause, then resume together after serial tests.",
+          "Anything shared (globals, env, ports) makes them flaky.",
+          "go test -race -parallel N."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s",
+              "label": "serial tests run",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "p1",
+              "label": "parallel test A",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "p2",
+              "label": "parallel test B",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "p3",
+              "label": "parallel test C",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "g",
+              "label": "shared global",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "s",
+              "to": "p1",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "p2",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "p3",
+              "label": ""
+            },
+            {
+              "from": "p1",
+              "to": "g",
+              "label": "flaky!",
+              "style": "dashed"
+            },
+            {
+              "from": "p2",
+              "to": "g",
+              "label": "",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Parallel tests must not share mutable state."
+        }
+      }
+    }
+  ]
+}

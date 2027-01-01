@@ -1,0 +1,553 @@
+{
+  "topic": {
+    "id": "project-structure",
+    "name": "Project structure",
+    "reference": ".agents/skills/golang-pro/references/project-structure.md"
+  },
+  "questions": [
+    {
+      "id": "proj-internal",
+      "level": "mid",
+      "prompt": "What is the internal/ directory for in a Go module, and how does it relate to cmd/?",
+      "keyPoints": [
+        {
+          "point": "Packages under internal/ can only be imported from within the parent tree",
+          "weight": 3,
+          "keywords": [
+            "import",
+            "only",
+            "parent",
+            "restrict",
+            "outside"
+          ]
+        },
+        {
+          "point": "It hides implementation details so you can change them freely",
+          "weight": 2,
+          "keywords": [
+            "private",
+            "hide",
+            "implementation",
+            "encapsulat",
+            "freely"
+          ]
+        },
+        {
+          "point": "cmd/ holds one main package per binary",
+          "weight": 2,
+          "keywords": [
+            "cmd/",
+            "binary",
+            "main package"
+          ]
+        }
+      ],
+      "modelAnswer": "The Go toolchain only allows packages under a directory named internal to be imported by code rooted at internal's parent, so it is enforced privacy for implementation details you want to refactor freely. cmd/<name> holds small main packages, one per binary, that wire up those internal packages. This project does exactly that with internal/workerpool and internal/interview.",
+      "followUp": "What is the debate around a top-level pkg/ directory?",
+      "explanation": {
+        "steps": [
+          "Code under a directory named internal can only be imported from the tree rooted at internal's parent.",
+          "Use it for implementation details you want to change freely.",
+          "cmd/<name>/main.go holds each binary and wires the internal packages together."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "cmd",
+              "label": "cmd/server",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "int",
+              "label": "internal/store",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "mod",
+              "label": "same module",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "ext",
+              "label": "other module",
+              "kind": "service",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "cmd",
+              "to": "int",
+              "label": "allowed"
+            },
+            {
+              "from": "mod",
+              "to": "int",
+              "label": "allowed"
+            },
+            {
+              "from": "ext",
+              "to": "int",
+              "label": "import error",
+              "style": "dashed"
+            }
+          ],
+          "caption": "internal/ is importable only from inside its parent tree."
+        }
+      }
+    },
+    {
+      "id": "proj-modules",
+      "level": "mid",
+      "prompt": "Explain go.mod and go.sum, and how you upgrade a dependency safely.",
+      "keyPoints": [
+        {
+          "point": "go.mod declares the module path, Go version and required modules",
+          "weight": 3,
+          "keywords": [
+            "module path",
+            "require",
+            "go version",
+            "module name"
+          ]
+        },
+        {
+          "point": "go.sum stores checksums to verify module contents",
+          "weight": 3,
+          "keywords": [
+            "checksum",
+            "hash",
+            "integrity",
+            "verify"
+          ]
+        },
+        {
+          "point": "Upgrade with go get module@version then go mod tidy",
+          "weight": 2,
+          "keywords": [
+            "go get",
+            "@",
+            "tidy"
+          ]
+        },
+        {
+          "point": "Run tests and vulnerability checks after upgrading",
+          "weight": 1,
+          "keywords": [
+            "test",
+            "govulncheck",
+            "vuln"
+          ]
+        }
+      ],
+      "modelAnswer": "go.mod names the module path, the Go version and the minimum versions of required modules (Go uses minimal version selection). go.sum records cryptographic checksums of each module version so builds are verifiable and tamper-evident. To upgrade, run `go get example.com/lib@v1.4.2` (or @latest), then `go mod tidy`, review the diff, and run `go test ./...`, `go vet` and govulncheck before merging.",
+      "followUp": "What is minimal version selection and why does Go use it?",
+      "explanation": {
+        "steps": [
+          "go.mod names the module and its minimum required versions.",
+          "go.sum stores checksums so a download can be verified.",
+          "Upgrade with go get module@version, then go mod tidy.",
+          "Run tests, vet and govulncheck before merging."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "get",
+              "label": "go get lib@v1.4.2",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "mod",
+              "label": "go.mod (require)",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "sum",
+              "label": "go.sum (checksums)",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "tidy",
+              "label": "go mod tidy",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "ci",
+              "label": "test + govulncheck",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "get",
+              "to": "mod",
+              "label": ""
+            },
+            {
+              "from": "get",
+              "to": "sum",
+              "label": ""
+            },
+            {
+              "from": "mod",
+              "to": "tidy",
+              "label": ""
+            },
+            {
+              "from": "tidy",
+              "to": "ci",
+              "label": ""
+            }
+          ],
+          "caption": "Change the version, tidy, verify."
+        }
+      }
+    },
+    {
+      "id": "proj-config",
+      "level": "senior",
+      "prompt": "How do you handle configuration in a Go service?",
+      "keyPoints": [
+        {
+          "point": "Read from environment variables and/or flags",
+          "weight": 3,
+          "keywords": [
+            "env",
+            "environment",
+            "flag"
+          ]
+        },
+        {
+          "point": "Load into a typed config struct and validate it at startup",
+          "weight": 3,
+          "keywords": [
+            "struct",
+            "validat",
+            "startup",
+            "fail fast"
+          ]
+        },
+        {
+          "point": "Never hardcode secrets; use a secret store or injected env",
+          "weight": 2,
+          "keywords": [
+            "hardcod",
+            "secret"
+          ]
+        },
+        {
+          "point": "Use functional options for library configuration",
+          "weight": 1,
+          "keywords": [
+            "option"
+          ]
+        }
+      ],
+      "modelAnswer": "I load configuration once at startup into a typed Config struct from environment variables (twelve-factor style) and flags, apply defaults, and validate it, failing fast with a clear error if something is missing. The struct is then passed explicitly to components instead of read from globals. Secrets come from the environment or a secret manager, never from code or the repo. Libraries take functional options instead of reading env themselves.",
+      "followUp": "How would you reload configuration without restarting?",
+      "explanation": {
+        "steps": [
+          "Read environment variables and flags once at startup.",
+          "Put them in a typed Config struct with defaults.",
+          "Validate and fail fast with a clear error.",
+          "Pass the config into components; keep secrets out of code."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "env",
+              "label": "env vars + flags",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "cfg",
+              "label": "Config struct",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "v",
+              "label": "Validate()",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "app",
+              "label": "components",
+              "kind": "service",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "env",
+              "to": "cfg",
+              "label": "load + defaults"
+            },
+            {
+              "from": "cfg",
+              "to": "v",
+              "label": ""
+            },
+            {
+              "from": "v",
+              "to": "app",
+              "label": "pass explicitly"
+            }
+          ],
+          "caption": "Load once, validate, pass down."
+        }
+      }
+    },
+    {
+      "id": "proj-layout",
+      "level": "mid",
+      "prompt": "How would you lay out a medium-sized Go service repository?",
+      "keyPoints": [
+        {
+          "point": "cmd/<app>/main.go for each binary, kept thin",
+          "weight": 3,
+          "keywords": [
+            "cmd/",
+            "main.go",
+            "thin"
+          ]
+        },
+        {
+          "point": "internal/ for packages not meant to be imported by others",
+          "weight": 3,
+          "keywords": [
+            "internal/"
+          ]
+        },
+        {
+          "point": "Organize packages by domain or feature, not by layer like models/ and utils/",
+          "weight": 2,
+          "keywords": [
+            "domain",
+            "feature",
+            "not by layer",
+            "utils"
+          ]
+        },
+        {
+          "point": "Start simple and grow the structure when needed",
+          "weight": 2,
+          "keywords": [
+            "start simple",
+            "grow",
+            "flat"
+          ]
+        }
+      ],
+      "modelAnswer": "I keep each binary in cmd/<app>/main.go and keep main thin: parse config, build dependencies, start the server. The real code lives in internal/, organized by domain or feature (internal/orders, internal/billing) rather than by layer like models/, controllers/ and utils/, which tends to create import cycles and grab-bag packages. Tests sit next to the code, fixtures in testdata, and migrations or deploy files at the top level. I start flat for small projects and add structure only as it grows.",
+      "followUp": "Why do packages named utils or common tend to rot?",
+      "explanation": {
+        "steps": [
+          "cmd/api/main.go wires things together.",
+          "internal/orders, internal/payments hold the domain code.",
+          "Each package has one clear purpose.",
+          "Add structure as the project grows, not up front."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "cmd",
+              "label": "cmd/api/main.go",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "o",
+              "label": "internal/orders",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "internal/payments",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "st",
+              "label": "internal/store",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "cmd",
+              "to": "o",
+              "label": "wires"
+            },
+            {
+              "from": "cmd",
+              "to": "p",
+              "label": "wires"
+            },
+            {
+              "from": "o",
+              "to": "st",
+              "label": ""
+            },
+            {
+              "from": "p",
+              "to": "st",
+              "label": ""
+            }
+          ],
+          "caption": "Thin main, domain packages under internal/."
+        }
+      }
+    },
+    {
+      "id": "proj-import-cycles",
+      "level": "mid",
+      "prompt": "Go forbids import cycles. You hit one between packages orders and customers. How do you break it?",
+      "keyPoints": [
+        {
+          "point": "Go does not allow import cycles, it's a compile error",
+          "weight": 2,
+          "keywords": [
+            "compile error",
+            "not allowed",
+            "forbid"
+          ]
+        },
+        {
+          "point": "Extract the shared types into a third package both can import",
+          "weight": 3,
+          "keywords": [
+            "third package",
+            "shared",
+            "extract",
+            "new package"
+          ]
+        },
+        {
+          "point": "Or define a small interface in the consumer package (dependency inversion)",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "dependency inversion",
+            "consumer"
+          ]
+        },
+        {
+          "point": "Or merge packages that are really one domain",
+          "weight": 2,
+          "keywords": [
+            "merge",
+            "same package",
+            "one domain"
+          ]
+        }
+      ],
+      "modelAnswer": "Go rejects import cycles at compile time, which forces you to clarify dependencies. Options: extract the shared types into a third package both can import, like a small domain package; invert the dependency by having orders declare a small interface (CustomerLookup) that the customers package satisfies, so orders no longer imports customers; or, if the two packages constantly need each other, merge them, because they are really one domain.",
+      "followUp": "How does dependency inversion show up in main.go wiring?",
+      "explanation": {
+        "steps": [
+          "orders imports customers, and customers imports orders: cycle.",
+          "Option 1: move shared types to a third package.",
+          "Option 2: orders defines an interface; customers implements it; main wires them.",
+          "Option 3: merge if they're one concept."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "o",
+              "label": "orders",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "customers",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "orders.CustomerLookup (interface)",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "m",
+              "label": "main wires",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "o",
+              "to": "c",
+              "label": "import",
+              "style": "dashed"
+            },
+            {
+              "from": "c",
+              "to": "o",
+              "label": "import (cycle!)",
+              "style": "dashed"
+            },
+            {
+              "from": "o",
+              "to": "i",
+              "label": "owns"
+            },
+            {
+              "from": "c",
+              "to": "i",
+              "label": "satisfies"
+            },
+            {
+              "from": "m",
+              "to": "o",
+              "label": ""
+            }
+          ],
+          "caption": "Invert the dependency with an interface owned by the consumer."
+        }
+      }
+    }
+  ]
+}

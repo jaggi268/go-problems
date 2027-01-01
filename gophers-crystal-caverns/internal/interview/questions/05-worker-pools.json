@@ -1,0 +1,1470 @@
+{
+  "topic": {
+    "id": "worker-pools",
+    "name": "Worker pools and pipelines",
+    "reference": ".agents/skills/golang-pro/references/concurrency.md (worker pools, pipelines, rate limiting)"
+  },
+  "questions": [
+    {
+      "id": "pool-basic",
+      "level": "junior",
+      "prompt": "Write (describe) the simplest worker pool in Go: 3 workers processing 10 jobs and collecting results.",
+      "keyPoints": [
+        {
+          "point": "Create a jobs channel and a results channel",
+          "weight": 3,
+          "keywords": [
+            "jobs channel",
+            "results channel",
+            "make(chan"
+          ]
+        },
+        {
+          "point": "Start 3 worker goroutines that range over jobs",
+          "weight": 3,
+          "keywords": [
+            "range over jobs",
+            "range jobs",
+            "3 workers",
+            "three workers",
+            "for job := range"
+          ]
+        },
+        {
+          "point": "Send the jobs then close the jobs channel",
+          "weight": 2,
+          "keywords": [
+            "close(jobs)",
+            "close the jobs",
+            "close"
+          ]
+        },
+        {
+          "point": "Use a WaitGroup to close results after workers finish",
+          "weight": 2,
+          "keywords": [
+            "waitgroup",
+            "wg.wait"
+          ]
+        }
+      ],
+      "modelAnswer": "Make jobs := make(chan int) and results := make(chan int). Start 3 worker goroutines, each doing for job := range jobs { results <- process(job) } and calling wg.Done() when the loop ends. In another goroutine, send the 10 jobs and close(jobs) so the workers' range loops finish. A third goroutine waits on the WaitGroup and then closes results, so main can range over results to collect all 10. The pool size of 3 caps how many jobs run at once.",
+      "followUp": "What changes if you need results in the same order as the jobs?",
+      "explanation": {
+        "steps": [
+          "Make a jobs channel and a results channel.",
+          "Start 3 workers that range over jobs and send to results.",
+          "Send all jobs, then close(jobs): workers finish their loops.",
+          "After wg.Wait(), close(results) so main's range ends."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "p",
+              "label": "send 10 jobs, close",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "j",
+              "label": "jobs",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w1",
+              "label": "worker 1",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker 2",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "w3",
+              "label": "worker 3",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "r",
+              "label": "results",
+              "kind": "channel",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "main collects",
+              "kind": "func",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "p",
+              "to": "j",
+              "label": ""
+            },
+            {
+              "from": "j",
+              "to": "w1",
+              "label": ""
+            },
+            {
+              "from": "j",
+              "to": "w2",
+              "label": ""
+            },
+            {
+              "from": "j",
+              "to": "w3",
+              "label": ""
+            },
+            {
+              "from": "w1",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "w2",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "w3",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "r",
+              "to": "m",
+              "label": "range until closed"
+            }
+          ],
+          "caption": "Three workers share one jobs channel and fan in to results."
+        }
+      }
+    },
+    {
+      "id": "pool-errgroup",
+      "level": "mid",
+      "prompt": "Use errgroup to fetch 100 URLs with at most 10 in flight, stopping on the first error.",
+      "keyPoints": [
+        {
+          "point": "g, ctx := errgroup.WithContext(ctx)",
+          "weight": 3,
+          "keywords": [
+            "errgroup.withcontext",
+            "withcontext"
+          ]
+        },
+        {
+          "point": "g.SetLimit(10) bounds concurrency",
+          "weight": 3,
+          "keywords": [
+            "setlimit"
+          ]
+        },
+        {
+          "point": "Each g.Go returns an error; the first error cancels ctx",
+          "weight": 2,
+          "keywords": [
+            "first error",
+            "cancel",
+            "g.go"
+          ]
+        },
+        {
+          "point": "Requests use the ctx so in-flight calls abort; g.Wait returns the first error",
+          "weight": 2,
+          "keywords": [
+            "g.wait",
+            "newrequestwithcontext",
+            "with the ctx",
+            "ctx"
+          ]
+        }
+      ],
+      "modelAnswer": "g, ctx := errgroup.WithContext(parent) gives a group whose context is cancelled as soon as any function returns an error. g.SetLimit(10) makes g.Go block once 10 are running, so at most 10 requests are in flight. Loop over the URLs calling g.Go(func() error { req, _ := http.NewRequestWithContext(ctx, ...); ... }), storing each result in its own slice index to avoid a mutex. The first failure cancels ctx, which aborts in-flight requests and makes the rest return quickly, and g.Wait() returns that first error.",
+      "followUp": "How would you collect all errors instead of stopping at the first?",
+      "explanation": {
+        "steps": [
+          "errgroup.WithContext gives a group and a cancelable ctx.",
+          "SetLimit(10): the 11th g.Go waits for a free slot.",
+          "Each task uses ctx for its request and returns an error.",
+          "First error cancels ctx; g.Wait() returns it after all tasks stop."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "urls",
+              "label": "100 URLs",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "g",
+              "label": "errgroup (SetLimit 10)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "t1",
+              "label": "fetch",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "t2",
+              "label": "fetch",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "t3",
+              "label": "fetch (error!)",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "ctx",
+              "label": "ctx cancelled",
+              "kind": "channel",
+              "col": 3,
+              "row": 2
+            },
+            {
+              "id": "w",
+              "label": "g.Wait() → first error",
+              "kind": "func",
+              "col": 3,
+              "row": 0
+            }
+          ],
+          "edges": [
+            {
+              "from": "urls",
+              "to": "g",
+              "label": "g.Go"
+            },
+            {
+              "from": "g",
+              "to": "t1",
+              "label": ""
+            },
+            {
+              "from": "g",
+              "to": "t2",
+              "label": ""
+            },
+            {
+              "from": "g",
+              "to": "t3",
+              "label": ""
+            },
+            {
+              "from": "t3",
+              "to": "ctx",
+              "label": "",
+              "style": "dashed"
+            },
+            {
+              "from": "ctx",
+              "to": "t1",
+              "label": "abort",
+              "style": "dashed"
+            },
+            {
+              "from": "t1",
+              "to": "w",
+              "label": ""
+            }
+          ],
+          "caption": "SetLimit bounds concurrency; the first error cancels everyone."
+        }
+      }
+    },
+    {
+      "id": "pool-ordered-results",
+      "level": "mid",
+      "prompt": "Your worker pool must return results in the same order as the input. How do you do that?",
+      "keyPoints": [
+        {
+          "point": "Attach the input index to each job and result",
+          "weight": 3,
+          "keywords": [
+            "index",
+            "position",
+            "sequence number",
+            "id"
+          ]
+        },
+        {
+          "point": "Write each result into a preallocated slice at its index",
+          "weight": 3,
+          "keywords": [
+            "preallocat",
+            "results[i]",
+            "slice at",
+            "at its index"
+          ]
+        },
+        {
+          "point": "Each worker writes a distinct slot, so no mutex is needed",
+          "weight": 2,
+          "keywords": [
+            "distinct",
+            "no mutex",
+            "different index",
+            "own slot"
+          ]
+        },
+        {
+          "point": "Or reorder in the collector with a buffer/map until the next index arrives",
+          "weight": 2,
+          "keywords": [
+            "reorder",
+            "buffer",
+            "map",
+            "heap"
+          ]
+        }
+      ],
+      "modelAnswer": "Send each job with its index, job{i, input}, and have workers return result{i, output}. The simplest collector preallocates out := make([]Result, len(inputs)) and writes out[r.i] = r.value; or the workers write directly into out[i], which needs no mutex because each goroutine touches a distinct slot and wg.Wait() provides the happens-before. If you must stream results in order, the collector keeps early arrivals in a map or heap and emits them when the next expected index arrives.",
+      "followUp": "What is the memory cost of streaming in order when one job is very slow?",
+      "explanation": {
+        "steps": [
+          "Tag every job with its position i.",
+          "Workers finish in any order.",
+          "Each writes out[i]; slots never overlap.",
+          "After Wait, out is in input order."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "in",
+              "label": "inputs [a b c d]",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "w1",
+              "label": "worker: c → 2",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker: a → 0",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w3",
+              "label": "worker: d → 3",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "out",
+              "label": "out[0..3] in order",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "in",
+              "to": "w1",
+              "label": ""
+            },
+            {
+              "from": "in",
+              "to": "w2",
+              "label": ""
+            },
+            {
+              "from": "in",
+              "to": "w3",
+              "label": ""
+            },
+            {
+              "from": "w1",
+              "to": "out",
+              "label": "out[2]"
+            },
+            {
+              "from": "w2",
+              "to": "out",
+              "label": "out[0]"
+            },
+            {
+              "from": "w3",
+              "to": "out",
+              "label": "out[3]"
+            }
+          ],
+          "caption": "Carry the index, write to out[i], order comes back for free."
+        }
+      }
+    },
+    {
+      "id": "pool-backpressure",
+      "level": "senior",
+      "prompt": "Producers enqueue work faster than your pool can process it. How do you apply backpressure instead of running out of memory?",
+      "keyPoints": [
+        {
+          "point": "Use a bounded (buffered) jobs channel so producers block when it's full",
+          "weight": 3,
+          "keywords": [
+            "bounded",
+            "buffered",
+            "block when",
+            "full"
+          ]
+        },
+        {
+          "point": "Or reject/shed load with a non-blocking send and return an error like 429",
+          "weight": 3,
+          "keywords": [
+            "reject",
+            "shed",
+            "429",
+            "default case",
+            "non-blocking"
+          ]
+        },
+        {
+          "point": "Never use an unbounded queue or spawn a goroutine per request without limits",
+          "weight": 2,
+          "keywords": [
+            "unbounded",
+            "goroutine per request",
+            "without limit"
+          ]
+        },
+        {
+          "point": "Expose queue depth metrics and timeouts",
+          "weight": 2,
+          "keywords": [
+            "metric",
+            "queue depth",
+            "timeout"
+          ]
+        }
+      ],
+      "modelAnswer": "Put a bounded buffered channel between producers and workers. When it's full, producers block on send, which naturally slows them down, the essence of backpressure. If blocking is unacceptable, as in an HTTP handler, do a non-blocking send with select and a default case, and shed load by returning 429 or 503 so clients retry later. What you must avoid is an unbounded queue (a slice you keep appending to) or a goroutine per request with no limit, both of which grow until the process runs out of memory. Track queue depth as a metric and put timeouts on enqueue.",
+      "followUp": "How would you pick the buffer size?",
+      "explanation": {
+        "steps": [
+          "Jobs channel with capacity, say, 100.",
+          "Workers drain it at their speed.",
+          "When 100 are waiting, a send blocks or hits default.",
+          "Blocking slows producers; default rejects with 429."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "p",
+              "label": "producers",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "q",
+              "label": "jobs (cap 100)",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "workers",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "rej",
+              "label": "select default → 429",
+              "kind": "func",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "p",
+              "to": "q",
+              "label": "send (blocks when full)"
+            },
+            {
+              "from": "q",
+              "to": "w",
+              "label": "drain"
+            },
+            {
+              "from": "p",
+              "to": "rej",
+              "label": "queue full",
+              "style": "dashed"
+            }
+          ],
+          "caption": "A bounded queue pushes back on producers or sheds load."
+        }
+      }
+    },
+    {
+      "id": "pool-rate-limit",
+      "level": "mid",
+      "prompt": "How do you rate-limit calls to an external API to 50 requests per second across your workers?",
+      "keyPoints": [
+        {
+          "point": "Use golang.org/x/time/rate with rate.NewLimiter(50, burst)",
+          "weight": 3,
+          "keywords": [
+            "x/time/rate",
+            "rate.newlimiter",
+            "limiter"
+          ]
+        },
+        {
+          "point": "Each worker calls limiter.Wait(ctx) before the request",
+          "weight": 3,
+          "keywords": [
+            "wait(ctx)",
+            ".wait",
+            "limiter.wait"
+          ]
+        },
+        {
+          "point": "It's a token bucket: tokens refill at the rate, burst allows short spikes",
+          "weight": 2,
+          "keywords": [
+            "token bucket",
+            "burst",
+            "refill"
+          ]
+        },
+        {
+          "point": "Share one limiter across all workers; concurrency limit is separate",
+          "weight": 2,
+          "keywords": [
+            "share",
+            "one limiter",
+            "separate",
+            "concurrency"
+          ]
+        }
+      ],
+      "modelAnswer": "Create one shared limiter, lim := rate.NewLimiter(50, 10) from golang.org/x/time/rate, and have every worker call lim.Wait(ctx) before each request. It's a token bucket: tokens refill at 50 per second and the burst of 10 allows short spikes; Wait blocks until a token is available or the context is cancelled. The limiter caps the rate, while the pool size separately caps how many requests are in flight at once, and you usually need both. A simple alternative is a time.Ticker channel that workers receive from.",
+      "followUp": "How would you respect a Retry-After header from the API?",
+      "explanation": {
+        "steps": [
+          "One limiter shared by all workers.",
+          "Bucket refills 50 tokens per second.",
+          "Each request first takes a token with Wait(ctx).",
+          "No token: wait; ctx cancelled: give up."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "tb",
+              "label": "token bucket (50/s, burst 10)",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "w1",
+              "label": "worker 1",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "w2",
+              "label": "worker 2",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "api",
+              "label": "external API",
+              "kind": "service",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "w1",
+              "to": "tb",
+              "label": "Wait(ctx)"
+            },
+            {
+              "from": "w2",
+              "to": "tb",
+              "label": "Wait(ctx)"
+            },
+            {
+              "from": "tb",
+              "to": "api",
+              "label": "≤ 50 req/s"
+            }
+          ],
+          "caption": "A shared token bucket caps the request rate for all workers."
+        }
+      }
+    },
+    {
+      "id": "pool-graceful-stop",
+      "level": "senior",
+      "prompt": "How do you shut down a long-running worker pool gracefully, finishing in-flight jobs but not starting new ones?",
+      "keyPoints": [
+        {
+          "point": "Stop accepting new jobs and close the jobs channel",
+          "weight": 3,
+          "keywords": [
+            "close the jobs",
+            "stop accepting",
+            "close(jobs)"
+          ]
+        },
+        {
+          "point": "Workers finish their current job and exit when the channel drains",
+          "weight": 3,
+          "keywords": [
+            "finish",
+            "current job",
+            "drain",
+            "in-flight"
+          ]
+        },
+        {
+          "point": "Wait on a WaitGroup with a timeout",
+          "weight": 2,
+          "keywords": [
+            "waitgroup",
+            "timeout",
+            "wg.wait"
+          ]
+        },
+        {
+          "point": "Cancel a context as a hard stop when the timeout expires",
+          "weight": 2,
+          "keywords": [
+            "cancel",
+            "context",
+            "hard stop",
+            "force"
+          ]
+        }
+      ],
+      "modelAnswer": "On shutdown, stop accepting new work first (the HTTP server or queue consumer stops enqueuing), then close the jobs channel. Workers finish the job they're on and exit once the channel is drained, so in-flight work completes. The caller waits on a WaitGroup, but with a timeout: run wg.Wait() in a goroutine that closes a done channel and select on done versus time.After. If the timeout expires, cancel a context that the jobs use as a hard stop, and log what was abandoned.",
+      "followUp": "How would you avoid losing queued jobs that never started?",
+      "explanation": {
+        "steps": [
+          "Stop producers from enqueuing.",
+          "close(jobs): no new work will arrive.",
+          "Workers finish current jobs, then their range loops end.",
+          "Wait with a deadline; cancel ctx if it's exceeded."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "sig",
+              "label": "SIGTERM",
+              "kind": "service"
+            },
+            {
+              "id": "m",
+              "label": "pool owner",
+              "kind": "func"
+            },
+            {
+              "id": "w",
+              "label": "workers",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "sig",
+              "to": "m",
+              "label": "shutdown"
+            },
+            {
+              "from": "m",
+              "to": "m",
+              "label": "stop enqueuing, close(jobs)"
+            },
+            {
+              "from": "w",
+              "to": "w",
+              "label": "finish in-flight job"
+            },
+            {
+              "from": "w",
+              "to": "m",
+              "label": "wg.Done() each"
+            },
+            {
+              "from": "m",
+              "to": "w",
+              "label": "after timeout: cancel(ctx)",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Drain first, force only after a deadline."
+        }
+      }
+    },
+    {
+      "id": "pool-sizing",
+      "level": "senior",
+      "prompt": "How do you choose the number of workers in a pool?",
+      "keyPoints": [
+        {
+          "point": "CPU-bound work: around GOMAXPROCS (number of cores)",
+          "weight": 3,
+          "keywords": [
+            "cpu-bound",
+            "gomaxprocs",
+            "cores",
+            "numcpu"
+          ]
+        },
+        {
+          "point": "I/O-bound work: more workers, limited by downstream capacity (DB connections, API limits)",
+          "weight": 3,
+          "keywords": [
+            "i/o-bound",
+            "io-bound",
+            "downstream",
+            "connection",
+            "api limit"
+          ]
+        },
+        {
+          "point": "Measure throughput and latency under load and tune",
+          "weight": 2,
+          "keywords": [
+            "measure",
+            "benchmark",
+            "load test",
+            "tune"
+          ]
+        },
+        {
+          "point": "Make it configurable",
+          "weight": 2,
+          "keywords": [
+            "configurable",
+            "config",
+            "flag",
+            "env"
+          ]
+        }
+      ],
+      "modelAnswer": "It depends on what limits the work. For CPU-bound jobs, more workers than runtime.GOMAXPROCS (roughly the number of cores) just adds scheduling overhead, so start there. For I/O-bound jobs, workers mostly wait, so you can run many more, but the real ceiling is downstream: the database connection pool, the API's rate limit, file descriptors. Start with an estimate, make it configurable, and measure throughput and latency under realistic load to find the point where adding workers stops helping.",
+      "followUp": "What symptoms tell you the pool is too large?",
+      "explanation": {
+        "steps": [
+          "Ask: is the work CPU-bound or waiting on I/O?",
+          "CPU-bound: about one worker per core.",
+          "I/O-bound: more, capped by the slowest dependency.",
+          "Load-test and tune; keep it configurable."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "What limits the work?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "cpu",
+              "label": "CPU → ~GOMAXPROCS",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "io",
+              "label": "I/O → DB pool / API limit",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "measure under load",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "cpu",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "io",
+              "label": ""
+            },
+            {
+              "from": "cpu",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "io",
+              "to": "m",
+              "label": ""
+            }
+          ],
+          "caption": "Pool size follows the bottleneck, then measurement."
+        }
+      }
+    },
+    {
+      "id": "pool-fanout-dynamic",
+      "level": "mid",
+      "prompt": "What's the difference between a fixed worker pool and spawning one goroutine per task? When is each right?",
+      "keyPoints": [
+        {
+          "point": "One goroutine per task is simple and fine when the number of tasks is small and bounded",
+          "weight": 3,
+          "keywords": [
+            "small",
+            "bounded",
+            "simple"
+          ]
+        },
+        {
+          "point": "Unbounded tasks can exhaust memory or overwhelm downstream services",
+          "weight": 3,
+          "keywords": [
+            "exhaust",
+            "overwhelm",
+            "memory",
+            "unbounded"
+          ]
+        },
+        {
+          "point": "A fixed pool or semaphore caps concurrency",
+          "weight": 2,
+          "keywords": [
+            "cap",
+            "fixed pool",
+            "semaphore",
+            "limit"
+          ]
+        },
+        {
+          "point": "Goroutines are cheap, but the resources they hold are not",
+          "weight": 2,
+          "keywords": [
+            "cheap",
+            "resources",
+            "connections"
+          ]
+        }
+      ],
+      "modelAnswer": "Spawning a goroutine per task is simple and perfectly fine when the number of tasks is small and bounded, like fanning out to five services. When the count is unbounded or large, like one per incoming message or per row in a big file, you can exhaust memory and, more often, overwhelm a database or API with thousands of concurrent calls. Goroutines are cheap, but the connections, file handles and memory they hold are not. A fixed pool or a semaphore (errgroup.SetLimit) caps concurrency while keeping the code nearly as simple.",
+      "followUp": "How does errgroup.SetLimit combine both approaches?",
+      "explanation": {
+        "steps": [
+          "Few, known tasks: go func per task, then Wait.",
+          "Many or unknown tasks: cap concurrency.",
+          "A pool reuses N goroutines; a semaphore limits N at a time.",
+          "The limit protects downstream services, not just memory."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "many",
+              "label": "10,000 tasks",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "per",
+              "label": "goroutine per task",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "db",
+              "label": "database (100 conns)",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "pool",
+              "label": "pool of 20",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "db2",
+              "label": "database",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "many",
+              "to": "per",
+              "label": ""
+            },
+            {
+              "from": "per",
+              "to": "db",
+              "label": "10,000 concurrent → overload",
+              "style": "dashed"
+            },
+            {
+              "from": "many",
+              "to": "pool",
+              "label": ""
+            },
+            {
+              "from": "pool",
+              "to": "db2",
+              "label": "≤ 20 concurrent"
+            }
+          ],
+          "caption": "Cap concurrency to protect what the goroutines use."
+        }
+      }
+    },
+    {
+      "id": "pool-retry",
+      "level": "mid",
+      "prompt": "A worker's job calls a flaky service. How do you add retries without making things worse?",
+      "keyPoints": [
+        {
+          "point": "Retry only transient errors with a maximum number of attempts",
+          "weight": 3,
+          "keywords": [
+            "transient",
+            "max attempts",
+            "maximum",
+            "limit"
+          ]
+        },
+        {
+          "point": "Use exponential backoff with jitter between attempts",
+          "weight": 3,
+          "keywords": [
+            "exponential",
+            "backoff",
+            "jitter"
+          ]
+        },
+        {
+          "point": "Respect ctx cancellation while waiting",
+          "weight": 2,
+          "keywords": [
+            "ctx",
+            "context",
+            "cancel"
+          ]
+        },
+        {
+          "point": "Make operations idempotent so retries are safe",
+          "weight": 2,
+          "keywords": [
+            "idempotent"
+          ]
+        }
+      ],
+      "modelAnswer": "Retry only errors that are likely transient (timeouts, 503s, connection resets), never validation errors, and cap the attempts, say 3 to 5. Wait between attempts with exponential backoff plus jitter, like 100ms, 200ms, 400ms with randomness, so a fleet of workers doesn't retry in lockstep and hammer the recovering service. Wait in a select on ctx.Done() and a timer, so cancellation still stops the retry loop. And make the operation idempotent, for example with an idempotency key, so a retry after an ambiguous failure doesn't double-charge.",
+      "followUp": "Where does a circuit breaker fit with retries?",
+      "explanation": {
+        "steps": [
+          "Attempt the call.",
+          "Transient error? Wait base × 2^attempt plus random jitter.",
+          "Stop after max attempts or if ctx is cancelled.",
+          "Use idempotency keys so repeats are harmless."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "w",
+              "label": "worker",
+              "kind": "goroutine"
+            },
+            {
+              "id": "s",
+              "label": "flaky service",
+              "kind": "service"
+            }
+          ],
+          "messages": [
+            {
+              "from": "w",
+              "to": "s",
+              "label": "attempt 1"
+            },
+            {
+              "from": "s",
+              "to": "w",
+              "label": "503"
+            },
+            {
+              "from": "w",
+              "to": "w",
+              "label": "sleep 100ms ± jitter"
+            },
+            {
+              "from": "w",
+              "to": "s",
+              "label": "attempt 2"
+            },
+            {
+              "from": "s",
+              "to": "w",
+              "label": "503"
+            },
+            {
+              "from": "w",
+              "to": "w",
+              "label": "sleep 200ms ± jitter"
+            },
+            {
+              "from": "w",
+              "to": "s",
+              "label": "attempt 3"
+            },
+            {
+              "from": "s",
+              "to": "w",
+              "label": "200 OK"
+            }
+          ],
+          "caption": "Exponential backoff with jitter, bounded attempts."
+        }
+      }
+    },
+    {
+      "id": "pool-result-errors",
+      "level": "mid",
+      "prompt": "In a worker pool, how do you report per-job errors back to the caller without stopping the whole pool?",
+      "keyPoints": [
+        {
+          "point": "Send a result struct that contains either the value or an error",
+          "weight": 3,
+          "keywords": [
+            "result struct",
+            "value or an error",
+            "err field",
+            "struct{"
+          ]
+        },
+        {
+          "point": "The collector counts or logs failures and continues",
+          "weight": 2,
+          "keywords": [
+            "collector",
+            "continue",
+            "log"
+          ]
+        },
+        {
+          "point": "Use errors.Join to combine them at the end",
+          "weight": 3,
+          "keywords": [
+            "errors.join",
+            "join"
+          ]
+        },
+        {
+          "point": "Keep the job ID in the result so failures are traceable",
+          "weight": 2,
+          "keywords": [
+            "job id",
+            "id",
+            "index"
+          ]
+        }
+      ],
+      "modelAnswer": "Instead of stopping on the first error as errgroup does, have workers send a Result{JobID, Value, Err} for every job. The collector processes successes, logs or counts failures with their job ID, and keeps going. At the end it can return errors.Join(errs...) so the caller gets one error value that still lets errors.Is and errors.As inspect each cause, plus partial results for the jobs that succeeded.",
+      "followUp": "When is stopping on the first error the better behavior?",
+      "explanation": {
+        "steps": [
+          "Workers never return early on a job error.",
+          "They send Result{ID, Value, Err}.",
+          "The collector keeps successes and gathers errors.",
+          "errors.Join(errs...) returns them together."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "w1",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "r",
+              "label": "results chan",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "collector",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "ok",
+              "label": "partial results",
+              "kind": "data",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "e",
+              "label": "errors.Join(...)",
+              "kind": "data",
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "w1",
+              "to": "r",
+              "label": "{id 1, val}"
+            },
+            {
+              "from": "w2",
+              "to": "r",
+              "label": "{id 2, err}"
+            },
+            {
+              "from": "r",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "ok",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "e",
+              "label": ""
+            }
+          ],
+          "caption": "Carry errors in results; join them at the end."
+        }
+      }
+    },
+    {
+      "id": "pool-pipeline-leak",
+      "level": "senior",
+      "prompt": "A consumer of your pipeline stops reading after the first 5 results. What goes wrong, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "Upstream stages block forever on send, leaking goroutines",
+          "weight": 3,
+          "keywords": [
+            "block forever",
+            "leak",
+            "blocked on send"
+          ]
+        },
+        {
+          "point": "Pass a context (or done channel) and cancel it when the consumer stops",
+          "weight": 3,
+          "keywords": [
+            "cancel",
+            "context",
+            "done channel"
+          ]
+        },
+        {
+          "point": "Every send selects on ctx.Done() so stages can exit",
+          "weight": 3,
+          "keywords": [
+            "select",
+            "ctx.done"
+          ]
+        },
+        {
+          "point": "Verify with goleak or goroutine counts in tests",
+          "weight": 1,
+          "keywords": [
+            "goleak",
+            "runtime.numgoroutine",
+            "goroutine count"
+          ]
+        }
+      ],
+      "modelAnswer": "If the consumer stops after 5 results, every upstream stage eventually blocks forever on its next send, because nobody receives, and those goroutines leak along with whatever they hold. The fix is to thread a context (or done channel) through every stage and have the consumer defer cancel() when it stops. Every send in every stage becomes select { case out <- v: case <-ctx.Done(): return }, so cancellation unblocks them and they exit, closing their outputs. In tests, check for leaks with go.uber.org/goleak or by comparing runtime.NumGoroutine before and after.",
+      "followUp": "How do iterators (range-over-func) avoid this problem?",
+      "explanation": {
+        "steps": [
+          "Consumer takes 5 values and returns.",
+          "Stage 2 blocks sending value 6; stage 1 blocks behind it.",
+          "They never exit: leaked.",
+          "With ctx, consumer's cancel() wakes every blocked send via ctx.Done()."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s1",
+              "label": "generate",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s2",
+              "label": "transform",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "consumer (stops at 5)",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "ctx",
+              "label": "ctx.Done()",
+              "kind": "channel",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "s1",
+              "to": "s2",
+              "label": "blocked send"
+            },
+            {
+              "from": "s2",
+              "to": "c",
+              "label": "blocked send",
+              "style": "dashed"
+            },
+            {
+              "from": "c",
+              "to": "ctx",
+              "label": "defer cancel()"
+            },
+            {
+              "from": "ctx",
+              "to": "s1",
+              "label": "wake + exit"
+            },
+            {
+              "from": "ctx",
+              "to": "s2",
+              "label": "wake + exit"
+            }
+          ],
+          "caption": "Cancel on early exit so blocked senders can leave."
+        }
+      }
+    },
+    {
+      "id": "pool-batching",
+      "level": "senior",
+      "prompt": "You need to insert millions of records into a database from a stream. How would you design the Go workers for throughput?",
+      "keyPoints": [
+        {
+          "point": "Batch records (by size or time) instead of one insert per record",
+          "weight": 3,
+          "keywords": [
+            "batch"
+          ]
+        },
+        {
+          "point": "Flush on batch size or a timer, whichever comes first",
+          "weight": 3,
+          "keywords": [
+            "timer",
+            "ticker",
+            "flush",
+            "whichever"
+          ]
+        },
+        {
+          "point": "A small pool of writers sized to the DB connection pool",
+          "weight": 2,
+          "keywords": [
+            "connection",
+            "pool",
+            "writers"
+          ]
+        },
+        {
+          "point": "Use bulk APIs like COPY or multi-row INSERT and handle partial failures",
+          "weight": 2,
+          "keywords": [
+            "copy",
+            "multi-row",
+            "bulk",
+            "partial"
+          ]
+        }
+      ],
+      "modelAnswer": "Per-record inserts are dominated by round trips, so batch: a collector goroutine accumulates records and flushes when the batch reaches a size like 1,000 or a ticker fires, whichever comes first, so latency stays bounded when traffic is slow. Flushed batches go to a small pool of writer goroutines sized to the database connection pool, each using a bulk API like Postgres COPY or a multi-row INSERT inside a transaction. Handle partial failures by retrying the batch idempotently (upserts) or splitting it to find the bad record, and apply backpressure with a bounded channel so the stream slows down if the database falls behind.",
+      "followUp": "How would you make batches idempotent if the process crashes mid-flush?",
+      "explanation": {
+        "steps": [
+          "Records arrive on a channel.",
+          "The batcher appends to a buffer.",
+          "Flush when len hits 1,000 or the ticker fires.",
+          "Writers run bulk inserts in parallel, limited by DB connections."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "in",
+              "label": "record stream",
+              "kind": "channel",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "b",
+              "label": "batcher (size 1000 or 200ms)",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "q",
+              "label": "batches (bounded)",
+              "kind": "channel",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "w1",
+              "label": "writer 1",
+              "kind": "goroutine",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "writer 2",
+              "kind": "goroutine",
+              "col": 3,
+              "row": 2
+            },
+            {
+              "id": "db",
+              "label": "DB: COPY / multi-row INSERT",
+              "kind": "store",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "in",
+              "to": "b",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "q",
+              "label": "flush"
+            },
+            {
+              "from": "q",
+              "to": "w1",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "w2",
+              "label": ""
+            },
+            {
+              "from": "w1",
+              "to": "db",
+              "label": ""
+            },
+            {
+              "from": "w2",
+              "to": "db",
+              "label": ""
+            }
+          ],
+          "caption": "Batch by size or time, then bulk-write with a small pool."
+        }
+      }
+    }
+  ]
+}
