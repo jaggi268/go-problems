@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "skills": {
+    "find-skills": {
+      "source": "vercel-labs/skills",
+      "sourceType": "github",
+      "skillPath": "skills/find-skills/SKILL.md",
+      "computedHash": "166019b477f8463b5f3e874a3eadffe786c2e5e1b9e7b26620c744db33b81937"
+    },
+    "golang-pro": {
+      "source": "jeffallan/claude-skills",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/golang-pro/SKILL.md",
+      "computedHash": "a07f823a85009b4c7aa156f40378e0369856c3aaebb927a8d5da3190bea8e1ba"
+    }
+  }
+}
