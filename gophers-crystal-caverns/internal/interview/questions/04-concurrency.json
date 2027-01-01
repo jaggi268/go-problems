@@ -1469,11 +1469,19 @@
           ]
         },
         {
-          "point": "The runtime detects all goroutines asleep and panics with deadlock",
+          "point": "The runtime sees that all goroutines are asleep and stops the program with a fatal error, which recover can't catch",
           "weight": 3,
           "keywords": [
+            "fatal error",
             "all goroutines are asleep",
-            "deadlock"
+            "asleep",
+            "can't recover",
+            "cannot recover",
+            "can't be recovered",
+            "cannot be recovered",
+            "can't catch",
+            "not a panic",
+            "isn't a panic"
           ]
         },
         {
@@ -1494,14 +1502,14 @@
           ]
         }
       ],
-      "modelAnswer": "The send ch <- 1 on an unbuffered channel blocks until some goroutine receives, but the only receive is on the same goroutine after the send, so it never happens. With no other goroutine runnable, the runtime reports fatal error: all goroutines are asleep - deadlock!. Fix it by doing the send in another goroutine (go func() { ch <- 1 }()) so the receive can run, or make the channel buffered with capacity 1 so the send completes immediately.",
+      "modelAnswer": "The send ch <- 1 on an unbuffered channel blocks until some goroutine receives, but the only receive is on the same goroutine after the send, so it never happens. With no other goroutine runnable, the runtime reports fatal error: all goroutines are asleep - deadlock! and exits with status 2. This is a fatal error and not a panic, so deferred functions don't run and recover can't catch it. Fix it by doing the send in another goroutine (go func() { ch <- 1 }()) so the receive can run, or make the channel buffered with capacity 1 so the send completes immediately.",
       "followUp": "Why doesn't the runtime catch a deadlock when some other goroutine is stuck in a syscall?",
       "explanation": {
         "steps": [
           "main sends on an unbuffered channel.",
           "The send waits for a receiver.",
           "The receiver is main itself, which is stuck on the send.",
-          "No one can make progress, so the runtime panics."
+          "No goroutine can make progress, so the runtime stops the program with a fatal error. It isn't a panic, so recover can't catch it."
         ],
         "diagram": {
           "type": "sequence",
