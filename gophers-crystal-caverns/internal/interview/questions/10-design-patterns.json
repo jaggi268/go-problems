@@ -1,0 +1,2599 @@
+{
+  "topic": {
+    "id": "design-patterns",
+    "name": "Design patterns in Go",
+    "reference": ".agents/skills/golang-pro/references/interfaces.md and concurrency.md"
+  },
+  "questions": [
+    {
+      "id": "pat-options-validate",
+      "level": "mid",
+      "prompt": "Functional options: how do you let an option validate its input and report an error?",
+      "keyPoints": [
+        {
+          "point": "Make the option type return an error: type Option func(*Server) error",
+          "weight": 3,
+          "keywords": [
+            "func(*server) error",
+            "return an error",
+            "returns an error"
+          ]
+        },
+        {
+          "point": "The constructor applies options in order and returns the first error",
+          "weight": 3,
+          "keywords": [
+            "first error",
+            "apply",
+            "in order"
+          ]
+        },
+        {
+          "point": "Example: WithPort rejects values outside 1-65535",
+          "weight": 2,
+          "keywords": [
+            "withport",
+            "range",
+            "reject",
+            "invalid"
+          ]
+        },
+        {
+          "point": "Keep defaults set before applying options",
+          "weight": 2,
+          "keywords": [
+            "default"
+          ]
+        }
+      ],
+      "modelAnswer": "Change the option type to type Option func(*Server) error. Each option validates its input, for example WithPort(p int) returns an error if p is outside 1 to 65535. NewServer sets defaults, then loops over the options in order, and returns the first error wrapped with context instead of a half-configured server. Callers still write NewServer(addr, WithPort(8080), WithTimeout(5*time.Second)).",
+      "followUp": "How would you collect all option errors instead of the first?",
+      "explanation": {
+        "steps": [
+          "Option now returns error.",
+          "NewServer sets defaults.",
+          "For each option: if err := opt(s); err != nil { return nil, err }.",
+          "Invalid input fails at construction, not later."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "n",
+              "label": "NewServer(addr, opts...)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "d",
+              "label": "defaults",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "o",
+              "label": "WithPort(70000)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "e",
+              "label": "error: port out of range",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "n",
+              "to": "d",
+              "label": ""
+            },
+            {
+              "from": "d",
+              "to": "o",
+              "label": "apply"
+            },
+            {
+              "from": "o",
+              "to": "e",
+              "label": "reject"
+            }
+          ],
+          "caption": "Options that return errors fail fast at construction."
+        }
+      }
+    },
+    {
+      "id": "pat-options-vs-config",
+      "level": "mid",
+      "prompt": "Functional options or a Config struct: when would you choose each?",
+      "keyPoints": [
+        {
+          "point": "A Config struct is simple, explicit, easy to load from files and to document",
+          "weight": 3,
+          "keywords": [
+            "config struct",
+            "simple",
+            "explicit",
+            "load from"
+          ]
+        },
+        {
+          "point": "Functional options shine for libraries with many optional knobs and evolving APIs",
+          "weight": 3,
+          "keywords": [
+            "library",
+            "many optional",
+            "evolv",
+            "backward"
+          ]
+        },
+        {
+          "point": "Zero values in a Config struct can be ambiguous (unset vs 0)",
+          "weight": 2,
+          "keywords": [
+            "zero value",
+            "ambiguous",
+            "unset"
+          ]
+        },
+        {
+          "point": "Options can run logic and validation per setting",
+          "weight": 2,
+          "keywords": [
+            "logic",
+            "validation"
+          ]
+        }
+      ],
+      "modelAnswer": "A Config struct is simple and explicit, maps directly to a YAML or env loader, and is easy to document, so I use it for application config. Its weakness is that zero values are ambiguous: is Timeout 0 unset or really zero? Functional options shine in libraries with many optional knobs that evolve over time: each setting is a named function that can run validation logic, and adding one never breaks callers. Some libraries combine both, accepting a Config and options.",
+      "followUp": "How would you tell 'unset' from 'zero' in a Config struct?",
+      "explanation": {
+        "steps": [
+          "Application settings loaded from files: Config struct.",
+          "Reusable library with many optional settings: options.",
+          "Config zero values can be ambiguous.",
+          "Options can validate each setting."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "Who configures it?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "app",
+              "label": "app from YAML/env → Config struct",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "lib",
+              "label": "library callers → functional options",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "app",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "lib",
+              "label": ""
+            }
+          ],
+          "caption": "Config for apps, options for evolving libraries."
+        }
+      }
+    },
+    {
+      "id": "pat-builder",
+      "level": "mid",
+      "prompt": "When would you use the builder pattern in Go, and what does a fluent builder look like?",
+      "keyPoints": [
+        {
+          "point": "For objects built in several steps or with many optional parts, like queries or requests",
+          "weight": 3,
+          "keywords": [
+            "several steps",
+            "many optional",
+            "query",
+            "step by step"
+          ]
+        },
+        {
+          "point": "Methods return the builder to allow chaining, ending with Build()",
+          "weight": 3,
+          "keywords": [
+            "chain",
+            "return the builder",
+            "build()",
+            "fluent"
+          ]
+        },
+        {
+          "point": "Collect errors inside the builder and return them from Build",
+          "weight": 2,
+          "keywords": [
+            "error",
+            "build()"
+          ]
+        },
+        {
+          "point": "strings.Builder and SQL query builders are examples",
+          "weight": 2,
+          "keywords": [
+            "strings.builder",
+            "sql",
+            "squirrel"
+          ]
+        }
+      ],
+      "modelAnswer": "Use a builder when an object is assembled in several steps or has many optional parts, like an SQL query or an HTTP request. Each method sets one part and returns the builder so calls chain fluently: NewQuery(\"users\").Where(\"age > ?\", 18).OrderBy(\"name\").Limit(10).Build(). Because methods can't return errors mid-chain nicely, the builder records the first error internally and Build() returns (Query, error). strings.Builder is the standard library's simplest example.",
+      "followUp": "How do functional options and builders differ in who controls the order?",
+      "explanation": {
+        "steps": [
+          "NewQuery(\"users\") starts the builder.",
+          "Each method sets one part and returns the builder.",
+          "Errors are stored, not returned mid-chain.",
+          "Build() validates and returns the result or the first error."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "c",
+              "label": "caller",
+              "kind": "func"
+            },
+            {
+              "id": "b",
+              "label": "QueryBuilder",
+              "kind": "data"
+            }
+          ],
+          "messages": [
+            {
+              "from": "c",
+              "to": "b",
+              "label": "Where(...)"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "*QueryBuilder"
+            },
+            {
+              "from": "c",
+              "to": "b",
+              "label": "OrderBy(...)"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "*QueryBuilder"
+            },
+            {
+              "from": "c",
+              "to": "b",
+              "label": "Build()"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "Query, err"
+            }
+          ],
+          "caption": "Each step returns the builder; Build returns the result."
+        }
+      }
+    },
+    {
+      "id": "pat-builder-immutability",
+      "level": "senior",
+      "prompt": "A builder is reused to create two different queries and they interfere. What happened, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "Both share the same underlying builder state, often a shared slice backing array",
+          "weight": 3,
+          "keywords": [
+            "share",
+            "same",
+            "backing array",
+            "slice"
+          ]
+        },
+        {
+          "point": "Make builder methods copy-on-write, returning a new value",
+          "weight": 3,
+          "keywords": [
+            "copy",
+            "new value",
+            "immutable",
+            "value receiver"
+          ]
+        },
+        {
+          "point": "Or document that a builder is single-use and create a new one each time",
+          "weight": 2,
+          "keywords": [
+            "single-use",
+            "new one",
+            "each time"
+          ]
+        },
+        {
+          "point": "Clone slices with slices.Clip/Clone before appending",
+          "weight": 2,
+          "keywords": [
+            "slices.clone",
+            "slices.clip",
+            "clone"
+          ]
+        }
+      ],
+      "modelAnswer": "If Where appends to a shared slice in the builder, two queries derived from the same base builder share state, and because appends may write into the same backing array, one query's condition shows up in the other. Fix it by making the builder immutable: methods use value receivers and copy their slices (slices.Clone, or append onto slices.Clip(b.wheres)) before modifying, returning a new builder each time. Alternatively document that builders are single-use and create a fresh one per query.",
+      "followUp": "What's the performance trade-off of immutable builders?",
+      "explanation": {
+        "steps": [
+          "base := NewQuery(\"users\").Where(\"active\").",
+          "q1 := base.Where(\"age > 18\") appends into base's array.",
+          "q2 := base.Where(\"age < 13\") overwrites the same slot.",
+          "Copying the slice per call gives each query its own state."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "base",
+              "label": "base builder (wheres cap 2)",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "q1",
+              "label": "q1 = base.Where(A)",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "q2",
+              "label": "q2 = base.Where(B)",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "arr",
+              "label": "shared backing array",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "base",
+              "to": "q1",
+              "label": ""
+            },
+            {
+              "from": "base",
+              "to": "q2",
+              "label": ""
+            },
+            {
+              "from": "q1",
+              "to": "arr",
+              "label": "writes slot 1"
+            },
+            {
+              "from": "q2",
+              "to": "arr",
+              "label": "overwrites slot 1!",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Shared slices make derived builders interfere."
+        }
+      }
+    },
+    {
+      "id": "pat-factory",
+      "level": "mid",
+      "prompt": "How does the factory pattern look in Go, and when is a constructor function enough?",
+      "keyPoints": [
+        {
+          "point": "Usually a NewX constructor function returning a configured value",
+          "weight": 3,
+          "keywords": [
+            "newx",
+            "constructor",
+            "new"
+          ]
+        },
+        {
+          "point": "A factory returns an interface implementation chosen at runtime, like by config",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "runtime",
+            "chosen",
+            "config"
+          ]
+        },
+        {
+          "point": "Keep concrete constructors returning structs; only the factory returns the interface",
+          "weight": 2,
+          "keywords": [
+            "concrete",
+            "struct"
+          ]
+        },
+        {
+          "point": "A registry map of name to constructor supports plugins like database/sql drivers",
+          "weight": 2,
+          "keywords": [
+            "registry",
+            "map",
+            "driver",
+            "register"
+          ]
+        }
+      ],
+      "modelAnswer": "In Go the everyday factory is just a constructor, func NewClient(cfg Config) *Client, returning a concrete struct. A real factory appears when the implementation is chosen at runtime: func NewStorage(kind string) (Storage, error) returns an interface, picking S3, GCS or local disk based on configuration. For extensibility, keep a registry map of name to constructor that packages add to in init, the way database/sql drivers register themselves, and look the name up.",
+      "followUp": "What are the downsides of registering in init()?",
+      "explanation": {
+        "steps": [
+          "Concrete types keep their own NewX constructors.",
+          "The factory reads config and picks one.",
+          "It returns the Storage interface.",
+          "A registry map lets plugins add new kinds."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "cfg",
+              "label": "config: storage=s3",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "f",
+              "label": "NewStorage(kind)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "*S3Store",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "loc",
+              "label": "*DiskStore",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "i",
+              "label": "Storage interface",
+              "kind": "data",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "cfg",
+              "to": "f",
+              "label": ""
+            },
+            {
+              "from": "f",
+              "to": "s3",
+              "label": "s3"
+            },
+            {
+              "from": "f",
+              "to": "loc",
+              "label": "disk",
+              "style": "dashed"
+            },
+            {
+              "from": "s3",
+              "to": "i",
+              "label": "returned as"
+            }
+          ],
+          "caption": "The factory picks a concrete type and returns the interface."
+        }
+      }
+    },
+    {
+      "id": "pat-factory-registry",
+      "level": "senior",
+      "prompt": "Design a registry so new payment providers can be added without editing a central switch statement.",
+      "keyPoints": [
+        {
+          "point": "A map from provider name to constructor function",
+          "weight": 3,
+          "keywords": [
+            "map",
+            "constructor",
+            "registry"
+          ]
+        },
+        {
+          "point": "A Register function, protected by a mutex or called only in init",
+          "weight": 3,
+          "keywords": [
+            "register",
+            "mutex",
+            "init"
+          ]
+        },
+        {
+          "point": "Lookup returns an error for unknown names",
+          "weight": 2,
+          "keywords": [
+            "unknown",
+            "error"
+          ]
+        },
+        {
+          "point": "Each provider implements a common PaymentProvider interface",
+          "weight": 2,
+          "keywords": [
+            "interface",
+            "paymentprovider",
+            "common"
+          ]
+        }
+      ],
+      "modelAnswer": "Define type PaymentProvider interface { Charge(ctx, amount) error } and a registry map[string]func(Config) (PaymentProvider, error) guarded by a sync.RWMutex. A Register(name, ctor) function adds entries, usually from each provider package's init or from main explicitly, and panics on duplicates. New(name, cfg) looks the name up and returns a clear error for unknown providers. Adding a provider is a new package plus one registration, with no central switch to edit.",
+      "followUp": "Why might explicit registration in main beat init() registration?",
+      "explanation": {
+        "steps": [
+          "Common interface: PaymentProvider.",
+          "Registry: name → constructor.",
+          "Stripe and Razorpay packages call Register.",
+          "New(\"stripe\", cfg) looks up and builds."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "st",
+              "label": "stripe pkg",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "rz",
+              "label": "razorpay pkg",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "reg",
+              "label": "registry map (RWMutex)",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "new",
+              "label": "New(\"stripe\", cfg)",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "PaymentProvider",
+              "kind": "data",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "st",
+              "to": "reg",
+              "label": "Register"
+            },
+            {
+              "from": "rz",
+              "to": "reg",
+              "label": "Register"
+            },
+            {
+              "from": "new",
+              "to": "reg",
+              "label": "lookup"
+            },
+            {
+              "from": "new",
+              "to": "p",
+              "label": ""
+            }
+          ],
+          "caption": "Providers register themselves; lookup replaces a switch."
+        }
+      }
+    },
+    {
+      "id": "pat-singleton",
+      "level": "mid",
+      "prompt": "How do you implement a thread-safe singleton in Go, and why are singletons often discouraged?",
+      "keyPoints": [
+        {
+          "point": "Use sync.Once (or sync.OnceValue) to initialize exactly once",
+          "weight": 3,
+          "keywords": [
+            "sync.once",
+            "oncevalue",
+            "exactly once"
+          ]
+        },
+        {
+          "point": "A plain if instance == nil check races under concurrency",
+          "weight": 3,
+          "keywords": [
+            "race",
+            "== nil",
+            "check"
+          ]
+        },
+        {
+          "point": "Singletons are hidden global state that hurt testing",
+          "weight": 2,
+          "keywords": [
+            "global",
+            "testing",
+            "hidden"
+          ]
+        },
+        {
+          "point": "Prefer creating it in main and passing it explicitly (dependency injection)",
+          "weight": 2,
+          "keywords": [
+            "main",
+            "pass",
+            "inject"
+          ]
+        }
+      ],
+      "modelAnswer": "The safe way is sync.Once, or in Go 1.21+, var getDB = sync.OnceValues(openDB), which runs the initializer exactly once even with concurrent callers. A plain if instance == nil { instance = new() } check is a race: two goroutines can both see nil and both initialize. That said, singletons are hidden global state: tests can't swap them and dependencies become invisible. Prefer creating the object once in main and passing it explicitly to whoever needs it.",
+      "followUp": "How would you test code that calls a package-level singleton?",
+      "explanation": {
+        "steps": [
+          "Many goroutines call GetDB().",
+          "sync.Once lets only the first run openDB.",
+          "Everyone gets the same instance.",
+          "Better: create in main, pass it down."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g1",
+              "label": "caller 1",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "g2",
+              "label": "caller 2",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "once",
+              "label": "sync.OnceValues(openDB)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "db",
+              "label": "one *sql.DB",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "g1",
+              "to": "once",
+              "label": ""
+            },
+            {
+              "from": "g2",
+              "to": "once",
+              "label": "waits",
+              "style": "dashed"
+            },
+            {
+              "from": "once",
+              "to": "db",
+              "label": "created once"
+            }
+          ],
+          "caption": "sync.Once makes lazy singletons race-free."
+        }
+      }
+    },
+    {
+      "id": "pat-singleton-race",
+      "level": "junior",
+      "prompt": "What's wrong with this lazy singleton: if instance == nil { instance = &Config{} }; return instance?",
+      "keyPoints": [
+        {
+          "point": "Two goroutines can both see nil and both create an instance",
+          "weight": 3,
+          "keywords": [
+            "both see nil",
+            "two goroutines",
+            "both create"
+          ]
+        },
+        {
+          "point": "It's a data race on the instance variable",
+          "weight": 3,
+          "keywords": [
+            "data race",
+            "race"
+          ]
+        },
+        {
+          "point": "Fix with sync.Once or initialize eagerly at package level",
+          "weight": 3,
+          "keywords": [
+            "sync.once",
+            "eager",
+            "package level",
+            "init"
+          ]
+        },
+        {
+          "point": "go test -race detects it",
+          "weight": 1,
+          "keywords": [
+            "-race"
+          ]
+        }
+      ],
+      "modelAnswer": "Under concurrency, two goroutines can both read instance as nil, both create a Config, and both write the variable, so callers get different instances and the unsynchronized read and write is a data race that go test -race reports. Fix it with sync.Once around the initialization, or simply initialize eagerly at package level or in main if it's cheap.",
+      "followUp": "Is double-checked locking with a mutex a good fix in Go?",
+      "explanation": {
+        "steps": [
+          "Goroutine A checks: nil.",
+          "Goroutine B checks: nil (A hasn't written yet).",
+          "Both create a Config; one overwrites the other.",
+          "sync.Once guarantees a single initialization."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "a",
+              "label": "goroutine A",
+              "kind": "goroutine"
+            },
+            {
+              "id": "v",
+              "label": "instance",
+              "kind": "store"
+            },
+            {
+              "id": "b",
+              "label": "goroutine B",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "a",
+              "to": "v",
+              "label": "== nil? yes"
+            },
+            {
+              "from": "b",
+              "to": "v",
+              "label": "== nil? yes"
+            },
+            {
+              "from": "a",
+              "to": "v",
+              "label": "instance = &Config{} #1"
+            },
+            {
+              "from": "b",
+              "to": "v",
+              "label": "instance = &Config{} #2",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Check-then-act without sync creates two instances."
+        }
+      }
+    },
+    {
+      "id": "pat-strategy",
+      "level": "mid",
+      "prompt": "How do you implement the strategy pattern in Go? Compare an interface with a function type.",
+      "keyPoints": [
+        {
+          "point": "Define an interface like PricingStrategy with one method and swap implementations",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "swap",
+            "implementation"
+          ]
+        },
+        {
+          "point": "For a single method, a function type (type PriceFunc func(Order) Money) is simpler",
+          "weight": 3,
+          "keywords": [
+            "function type",
+            "func type",
+            "first-class",
+            "simpler"
+          ]
+        },
+        {
+          "point": "Inject the strategy into the struct that uses it",
+          "weight": 2,
+          "keywords": [
+            "inject",
+            "field",
+            "pass"
+          ]
+        },
+        {
+          "point": "sort.Slice with a less func is a standard library example",
+          "weight": 2,
+          "keywords": [
+            "sort.slice",
+            "less",
+            "slices.sortfunc"
+          ]
+        }
+      ],
+      "modelAnswer": "Strategy means swapping an algorithm at runtime. One option is an interface, type Pricer interface { Price(Order) Money }, with implementations like RegularPricer and SalePricer, injected into a Checkout struct field. When the strategy is a single method with no state, a function type is simpler: type PriceFunc func(Order) Money, and you pass a function or closure. The standard library does this everywhere, for example slices.SortFunc taking a comparison function.",
+      "followUp": "When does the interface version win over a function type?",
+      "explanation": {
+        "steps": [
+          "Checkout needs a pricing rule.",
+          "It holds a Pricer (interface) or PriceFunc (function).",
+          "Inject regular or sale pricing at construction.",
+          "Checkout code never changes when rules change."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "co",
+              "label": "Checkout{pricer}",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "Pricer / PriceFunc",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "regular pricing",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "s",
+              "label": "sale pricing",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "co",
+              "to": "i",
+              "label": "uses"
+            },
+            {
+              "from": "r",
+              "to": "i",
+              "label": "implements"
+            },
+            {
+              "from": "s",
+              "to": "i",
+              "label": "implements"
+            }
+          ],
+          "caption": "Inject the algorithm; swap it without changing the caller."
+        }
+      }
+    },
+    {
+      "id": "pat-strategy-table",
+      "level": "mid",
+      "prompt": "You have a big switch on file format (csv, json, xml) in several places. How would you refactor it with a strategy table?",
+      "keyPoints": [
+        {
+          "point": "Define a common interface like Parser or Encoder",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "parser",
+            "encoder",
+            "common"
+          ]
+        },
+        {
+          "point": "Build a map from format name to implementation",
+          "weight": 3,
+          "keywords": [
+            "map"
+          ]
+        },
+        {
+          "point": "Look up once and return an error for unknown formats",
+          "weight": 2,
+          "keywords": [
+            "unknown",
+            "error",
+            "lookup"
+          ]
+        },
+        {
+          "point": "Adding a format means adding one entry, not editing every switch",
+          "weight": 2,
+          "keywords": [
+            "one entry",
+            "add",
+            "without editing"
+          ]
+        }
+      ],
+      "modelAnswer": "Define an interface, type Parser interface { Parse(io.Reader) ([]Record, error) }, and implement it for CSV, JSON and XML. Replace the scattered switch statements with one map, var parsers = map[string]Parser{\"csv\": csvParser{}, \"json\": jsonParser{}, ...}. Code looks up the parser once and returns a clear error for an unknown format. Adding YAML means writing one type and one map entry instead of editing every switch.",
+      "followUp": "How would you make the map safe if plugins register at runtime?",
+      "explanation": {
+        "steps": [
+          "Identify the operation the switch chooses: parsing.",
+          "Put it behind an interface.",
+          "One map: format → parser.",
+          "p, ok := parsers[format]; if !ok { return error }."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "in",
+              "label": "format = \"json\"",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "parsers map",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "csvParser",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "j",
+              "label": "jsonParser",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "x",
+              "label": "xmlParser",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "in",
+              "to": "m",
+              "label": "lookup"
+            },
+            {
+              "from": "m",
+              "to": "j",
+              "label": "found"
+            }
+          ],
+          "caption": "A map of strategies replaces repeated switches."
+        }
+      }
+    },
+    {
+      "id": "pat-middleware",
+      "level": "mid",
+      "prompt": "Explain HTTP middleware in Go as the decorator pattern. Write the signature and an example.",
+      "keyPoints": [
+        {
+          "point": "Middleware is func(http.Handler) http.Handler that wraps the next handler",
+          "weight": 3,
+          "keywords": [
+            "func(http.handler) http.handler",
+            "wraps",
+            "next"
+          ]
+        },
+        {
+          "point": "It runs code before and/or after calling next.ServeHTTP",
+          "weight": 3,
+          "keywords": [
+            "before",
+            "after",
+            "next.servehttp"
+          ]
+        },
+        {
+          "point": "Middlewares chain, and order matters",
+          "weight": 2,
+          "keywords": [
+            "chain",
+            "order"
+          ]
+        },
+        {
+          "point": "Examples: logging, auth, recovery, timeouts",
+          "weight": 2,
+          "keywords": [
+            "logging",
+            "auth",
+            "recover",
+            "timeout"
+          ]
+        }
+      ],
+      "modelAnswer": "Middleware is a decorator: func(next http.Handler) http.Handler returns a new handler that wraps next. Inside, it runs code before calling next.ServeHTTP(w, r), like checking auth or starting a timer, and after, like logging the status and duration. Middlewares chain, Logging(Auth(Recover(mux))), and order matters: recovery should be outermost so it catches panics from everything inside, and auth should run before the handler. Typical uses are logging, authentication, panic recovery, timeouts and metrics.",
+      "followUp": "How do you capture the status code a handler wrote, for logging?",
+      "explanation": {
+        "steps": [
+          "Request enters the outermost middleware.",
+          "Each does its 'before' work and calls next.",
+          "The handler runs at the center.",
+          "On the way out each middleware does its 'after' work."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "req",
+              "label": "request",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "rec",
+              "label": "Recover",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "log",
+              "label": "Logging",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "auth",
+              "label": "Auth",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "handler",
+              "kind": "func",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "req",
+              "to": "rec",
+              "label": ""
+            },
+            {
+              "from": "rec",
+              "to": "log",
+              "label": "next"
+            },
+            {
+              "from": "log",
+              "to": "auth",
+              "label": "next"
+            },
+            {
+              "from": "auth",
+              "to": "h",
+              "label": "next"
+            }
+          ],
+          "caption": "Each middleware wraps the next, like layers of an onion."
+        }
+      }
+    },
+    {
+      "id": "pat-decorator-interface",
+      "level": "senior",
+      "prompt": "Apply the decorator pattern to a non-HTTP interface: add caching and metrics to a UserStore without changing its implementation.",
+      "keyPoints": [
+        {
+          "point": "Create a wrapper struct that holds the inner UserStore and implements the same interface",
+          "weight": 3,
+          "keywords": [
+            "wrapper",
+            "same interface",
+            "inner",
+            "holds"
+          ]
+        },
+        {
+          "point": "The caching decorator checks a cache before delegating",
+          "weight": 3,
+          "keywords": [
+            "cache",
+            "delegat",
+            "before"
+          ]
+        },
+        {
+          "point": "Decorators stack: metrics(cache(postgres))",
+          "weight": 2,
+          "keywords": [
+            "stack",
+            "compose",
+            "chain"
+          ]
+        },
+        {
+          "point": "Callers depend only on the interface, so nothing else changes",
+          "weight": 2,
+          "keywords": [
+            "interface",
+            "callers",
+            "nothing else"
+          ]
+        }
+      ],
+      "modelAnswer": "Define a wrapper, type cachedStore struct { inner UserStore; cache *lru.Cache }, that implements the same UserStore interface. Its Get checks the cache first and delegates to inner.Get on a miss, storing the result. A metricsStore does the same but times each call. Because they share the interface, they stack, NewMetricsStore(NewCachedStore(pgStore)), and callers, which depend only on UserStore, don't change at all. Remember cache invalidation on writes.",
+      "followUp": "What goes wrong if the caching decorator doesn't invalidate on Save?",
+      "explanation": {
+        "steps": [
+          "Start with pgStore implementing UserStore.",
+          "cachedStore wraps it: Get checks cache, else delegates.",
+          "metricsStore wraps that: times every call.",
+          "Callers still see a UserStore."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "caller",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "metricsStore",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "ca",
+              "label": "cachedStore",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "pg",
+              "label": "pgStore",
+              "kind": "store",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "m",
+              "label": "UserStore"
+            },
+            {
+              "from": "m",
+              "to": "ca",
+              "label": "delegates"
+            },
+            {
+              "from": "ca",
+              "to": "pg",
+              "label": "on cache miss"
+            }
+          ],
+          "caption": "Decorators share the interface and stack."
+        }
+      }
+    },
+    {
+      "id": "pat-adapter",
+      "level": "mid",
+      "prompt": "What is the adapter pattern, and how does http.HandlerFunc use it?",
+      "keyPoints": [
+        {
+          "point": "An adapter makes one type satisfy an interface it doesn't natively implement",
+          "weight": 3,
+          "keywords": [
+            "satisfy",
+            "interface",
+            "doesn't implement",
+            "convert"
+          ]
+        },
+        {
+          "point": "http.HandlerFunc is a function type with a ServeHTTP method that calls itself",
+          "weight": 3,
+          "keywords": [
+            "handlerfunc",
+            "function type",
+            "servehttp"
+          ]
+        },
+        {
+          "point": "So an ordinary function can be used as an http.Handler",
+          "weight": 2,
+          "keywords": [
+            "ordinary function",
+            "plain function",
+            "as a handler"
+          ]
+        },
+        {
+          "point": "Adapters also wrap third-party clients behind your own interface",
+          "weight": 2,
+          "keywords": [
+            "third-party",
+            "wrap",
+            "own interface",
+            "vendor"
+          ]
+        }
+      ],
+      "modelAnswer": "An adapter lets a type work where an interface it doesn't implement is expected. http.HandlerFunc is the classic example: type HandlerFunc func(ResponseWriter, *Request) with a method func (f HandlerFunc) ServeHTTP(w, r) { f(w, r) }. Converting a plain function, http.HandlerFunc(hello), gives it a ServeHTTP method, so it satisfies http.Handler. You also write adapters to wrap a third-party SDK behind your own small interface, so the rest of your code and tests don't depend on the vendor.",
+      "followUp": "How would you adapt an SMS vendor's SDK so you can switch vendors later?",
+      "explanation": {
+        "steps": [
+          "hello is a plain func(w, r).",
+          "http.HandlerFunc(hello) converts it to a named function type.",
+          "That type has ServeHTTP, which just calls the function.",
+          "Now it's an http.Handler."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "fn",
+              "label": "func hello(w, r)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "hf",
+              "label": "http.HandlerFunc(hello)",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "http.Handler (ServeHTTP)",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "fn",
+              "to": "hf",
+              "label": "convert"
+            },
+            {
+              "from": "hf",
+              "to": "h",
+              "label": "satisfies"
+            }
+          ],
+          "caption": "A function type with a method adapts plain functions to an interface."
+        }
+      }
+    },
+    {
+      "id": "pat-adapter-vendor",
+      "level": "senior",
+      "prompt": "Your code calls the AWS S3 SDK directly in 40 places. How would you use an adapter to make it testable and portable?",
+      "keyPoints": [
+        {
+          "point": "Define a small BlobStore interface with only the operations you use",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "blobstore",
+            "only the operations",
+            "small"
+          ]
+        },
+        {
+          "point": "Write an S3 adapter implementing it by calling the SDK",
+          "weight": 3,
+          "keywords": [
+            "adapter",
+            "implements",
+            "calls the sdk"
+          ]
+        },
+        {
+          "point": "Tests use an in-memory fake",
+          "weight": 2,
+          "keywords": [
+            "fake",
+            "in-memory",
+            "test"
+          ]
+        },
+        {
+          "point": "Switching to GCS or local disk needs only a new adapter",
+          "weight": 2,
+          "keywords": [
+            "gcs",
+            "local",
+            "new adapter",
+            "switch"
+          ]
+        }
+      ],
+      "modelAnswer": "Define the interface your code actually needs, type BlobStore interface { Put(ctx, key string, r io.Reader) error; Get(ctx, key string) (io.ReadCloser, error) }, in your own package. Write one s3Store adapter that implements it by calling the S3 SDK, translating errors like NoSuchKey into your own ErrNotFound. Replace the 40 direct calls with the interface. Tests use an in-memory fake, and moving to GCS or local disk means writing another adapter, with no changes elsewhere.",
+      "followUp": "How do you keep vendor-specific errors from leaking through the adapter?",
+      "explanation": {
+        "steps": [
+          "List the S3 operations you really use.",
+          "Put them in your BlobStore interface.",
+          "s3Store implements it with the SDK.",
+          "Code and tests depend on BlobStore only."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "app",
+              "label": "your code (40 call sites)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "bs",
+              "label": "BlobStore interface",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "s3Store adapter → AWS SDK",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "mem",
+              "label": "memStore (tests)",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "app",
+              "to": "bs",
+              "label": ""
+            },
+            {
+              "from": "s3",
+              "to": "bs",
+              "label": "implements"
+            },
+            {
+              "from": "mem",
+              "to": "bs",
+              "label": "implements"
+            }
+          ],
+          "caption": "One adapter isolates the vendor SDK."
+        }
+      }
+    },
+    {
+      "id": "pat-observer",
+      "level": "mid",
+      "prompt": "Implement the observer (pub/sub) pattern in Go with channels. What do you do about slow subscribers?",
+      "keyPoints": [
+        {
+          "point": "A broker keeps a list of subscriber channels and sends each event to all of them",
+          "weight": 3,
+          "keywords": [
+            "subscriber",
+            "list",
+            "each",
+            "broadcast"
+          ]
+        },
+        {
+          "point": "Protect the subscriber list with a mutex",
+          "weight": 2,
+          "keywords": [
+            "mutex"
+          ]
+        },
+        {
+          "point": "Slow subscribers: use buffered channels and drop or time out instead of blocking everyone",
+          "weight": 3,
+          "keywords": [
+            "drop",
+            "buffered",
+            "slow",
+            "time out",
+            "non-blocking"
+          ]
+        },
+        {
+          "point": "Provide Unsubscribe that removes and closes the channel",
+          "weight": 2,
+          "keywords": [
+            "unsubscribe",
+            "close"
+          ]
+        }
+      ],
+      "modelAnswer": "A Broker holds a map of subscriber channels guarded by a mutex. Subscribe creates a buffered channel, adds it and returns it; Unsubscribe removes it and closes it. Publish loops over subscribers and sends the event to each. The danger is a slow subscriber blocking the publisher and everyone else, so send with select and a default case to drop events (and count drops), or use a short timeout, and give each subscriber a buffer to absorb bursts.",
+      "followUp": "When would you use a message broker like NATS or Kafka instead?",
+      "explanation": {
+        "steps": [
+          "Subscribe: make a buffered channel and register it.",
+          "Publish: send the event to every channel.",
+          "Full channel? select default drops it instead of blocking.",
+          "Unsubscribe: remove and close the channel."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "pub",
+              "label": "publisher",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "b",
+              "label": "broker (mutex + subs)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s1",
+              "label": "subscriber A",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "s2",
+              "label": "subscriber B",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "slow subscriber",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "pub",
+              "to": "b",
+              "label": "Publish(e)"
+            },
+            {
+              "from": "b",
+              "to": "s1",
+              "label": "ch <- e"
+            },
+            {
+              "from": "b",
+              "to": "s2",
+              "label": "ch <- e"
+            },
+            {
+              "from": "b",
+              "to": "s3",
+              "label": "full → drop",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Fan events out to subscribers without letting one block the rest."
+        }
+      }
+    },
+    {
+      "id": "pat-observer-callbacks",
+      "level": "mid",
+      "prompt": "Observer with callbacks instead of channels: what are the trade-offs?",
+      "keyPoints": [
+        {
+          "point": "Register functions (func(Event)) that the subject calls on each event",
+          "weight": 3,
+          "keywords": [
+            "func(event)",
+            "callback",
+            "register"
+          ]
+        },
+        {
+          "point": "Callbacks run synchronously on the publisher's goroutine unless you spawn goroutines",
+          "weight": 3,
+          "keywords": [
+            "synchronous",
+            "publisher's goroutine",
+            "same goroutine",
+            "block"
+          ]
+        },
+        {
+          "point": "A panicking or slow callback affects the publisher",
+          "weight": 2,
+          "keywords": [
+            "panic",
+            "slow"
+          ]
+        },
+        {
+          "point": "Don't hold the lock while calling callbacks, to avoid deadlocks",
+          "weight": 2,
+          "keywords": [
+            "lock",
+            "deadlock",
+            "copy the list"
+          ]
+        }
+      ],
+      "modelAnswer": "Callbacks are simple: observers register func(Event) and the subject calls each one. But they run synchronously on the publisher's goroutine, so a slow callback slows publishing and a panicking one can crash it unless you recover. You also must not hold the subscriber-list mutex while calling callbacks, because a callback that unsubscribes would deadlock; copy the list under the lock, then call outside it. Channels decouple timing better; callbacks are fine for fast, in-process hooks.",
+      "followUp": "How do you let a callback unsubscribe itself safely?",
+      "explanation": {
+        "steps": [
+          "Observers register func(Event).",
+          "Publish copies the list under the lock.",
+          "Releases the lock, then calls each callback.",
+          "Each callback runs on the publisher's goroutine."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "p",
+              "label": "publisher",
+              "kind": "func"
+            },
+            {
+              "id": "l",
+              "label": "listeners",
+              "kind": "store"
+            },
+            {
+              "id": "cb",
+              "label": "callback",
+              "kind": "func"
+            }
+          ],
+          "messages": [
+            {
+              "from": "p",
+              "to": "l",
+              "label": "lock, copy list, unlock"
+            },
+            {
+              "from": "p",
+              "to": "cb",
+              "label": "call cb(e) synchronously"
+            },
+            {
+              "from": "cb",
+              "to": "p",
+              "label": "returns (slow = publisher waits)"
+            }
+          ],
+          "caption": "Callbacks run inline; copy the list and never call under the lock."
+        }
+      }
+    },
+    {
+      "id": "pat-circuit-breaker",
+      "level": "senior",
+      "prompt": "Explain the circuit breaker pattern and its states. How would you implement one in Go?",
+      "keyPoints": [
+        {
+          "point": "Three states: closed (normal), open (fail fast), half-open (trial requests)",
+          "weight": 3,
+          "keywords": [
+            "closed",
+            "open",
+            "half-open"
+          ]
+        },
+        {
+          "point": "Trips to open after a failure threshold, and returns errors immediately while open",
+          "weight": 3,
+          "keywords": [
+            "threshold",
+            "fail fast",
+            "immediately",
+            "trip"
+          ]
+        },
+        {
+          "point": "After a cooldown, half-open lets a few requests through to test recovery",
+          "weight": 2,
+          "keywords": [
+            "cooldown",
+            "timeout",
+            "test",
+            "trial"
+          ]
+        },
+        {
+          "point": "Track state with a mutex and counters; libraries like sony/gobreaker exist",
+          "weight": 2,
+          "keywords": [
+            "mutex",
+            "counter",
+            "gobreaker"
+          ]
+        }
+      ],
+      "modelAnswer": "A circuit breaker protects callers and a struggling dependency. Closed is normal: calls pass through and failures are counted. When failures cross a threshold, say 5 in a row or 50 percent in a window, it trips to open and returns ErrOpen immediately without calling the dependency, so you fail fast. After a cooldown it moves to half-open and lets a few trial requests through: success closes it, failure opens it again. In Go, a struct with a mutex, state, counters and timestamps wraps the call; sony/gobreaker is a well-known library.",
+      "followUp": "How do retries and circuit breakers interact?",
+      "explanation": {
+        "steps": [
+          "Closed: calls go through; failures are counted.",
+          "Too many failures: open; calls fail immediately.",
+          "Cooldown passes: half-open; a few trial calls.",
+          "Trial succeeds: closed. Fails: open again."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "cl",
+              "label": "CLOSED (normal)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "op",
+              "label": "OPEN (fail fast)",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "hf",
+              "label": "HALF-OPEN (trial)",
+              "kind": "func",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "cl",
+              "to": "op",
+              "label": "failures ≥ threshold"
+            },
+            {
+              "from": "op",
+              "to": "hf",
+              "label": "after cooldown"
+            },
+            {
+              "from": "hf",
+              "to": "cl",
+              "label": "trial succeeds"
+            },
+            {
+              "from": "hf",
+              "to": "op",
+              "label": "trial fails",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Breaker states and the transitions between them."
+        }
+      }
+    },
+    {
+      "id": "pat-circuit-breaker-scope",
+      "level": "senior",
+      "prompt": "Should a circuit breaker be per service, per endpoint or per host? What else do you pair it with?",
+      "keyPoints": [
+        {
+          "point": "Scope it to the failure domain: usually per downstream host or endpoint",
+          "weight": 3,
+          "keywords": [
+            "per host",
+            "per endpoint",
+            "failure domain"
+          ]
+        },
+        {
+          "point": "Too broad a breaker lets one bad endpoint block healthy ones",
+          "weight": 3,
+          "keywords": [
+            "too broad",
+            "healthy",
+            "one bad"
+          ]
+        },
+        {
+          "point": "Pair it with timeouts, retries with backoff, and a fallback",
+          "weight": 2,
+          "keywords": [
+            "timeout",
+            "retr",
+            "fallback"
+          ]
+        },
+        {
+          "point": "Expose breaker state as metrics",
+          "weight": 2,
+          "keywords": [
+            "metric",
+            "state",
+            "alert"
+          ]
+        }
+      ],
+      "modelAnswer": "Scope the breaker to the failure domain. If one replica or one slow endpoint is failing, a single breaker for the whole service would also block the healthy parts, so per host or per endpoint is usually right. Pair it with per-call timeouts (or the breaker never sees slow calls as failures), bounded retries with backoff for transient errors, and a fallback such as cached data or a degraded response while open. Export the breaker state and trip counts as metrics so you can alert when it opens.",
+      "followUp": "Why must the timeout be shorter than the client's own deadline?",
+      "explanation": {
+        "steps": [
+          "Ask: what fails together? That's the breaker's scope.",
+          "One breaker per endpoint or host.",
+          "Timeouts turn slowness into countable failures.",
+          "Fallbacks keep users served while open."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "client",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "b1",
+              "label": "breaker: /search",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "b2",
+              "label": "breaker: /checkout",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "s1",
+              "label": "search (failing)",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "s2",
+              "label": "checkout (healthy)",
+              "kind": "service",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "b1",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "b2",
+              "label": ""
+            },
+            {
+              "from": "b1",
+              "to": "s1",
+              "label": "OPEN",
+              "style": "dashed"
+            },
+            {
+              "from": "b2",
+              "to": "s2",
+              "label": "CLOSED"
+            }
+          ],
+          "caption": "Narrow breakers keep healthy endpoints available."
+        }
+      }
+    },
+    {
+      "id": "pat-pipeline-generator",
+      "level": "mid",
+      "prompt": "What is the generator pattern in Go, and how does it start a pipeline?",
+      "keyPoints": [
+        {
+          "point": "A function that starts a goroutine and returns a receive-only channel of values",
+          "weight": 3,
+          "keywords": [
+            "returns a channel",
+            "<-chan",
+            "receive-only",
+            "starts a goroutine"
+          ]
+        },
+        {
+          "point": "The goroutine sends values then closes the channel",
+          "weight": 3,
+          "keywords": [
+            "close"
+          ]
+        },
+        {
+          "point": "Accept a context so it can stop early",
+          "weight": 2,
+          "keywords": [
+            "context",
+            "ctx"
+          ]
+        },
+        {
+          "point": "Stages chain by taking an input channel and returning an output channel",
+          "weight": 2,
+          "keywords": [
+            "chain",
+            "input channel",
+            "output channel"
+          ]
+        }
+      ],
+      "modelAnswer": "A generator is a function like func gen(ctx context.Context, nums ...int) <-chan int that starts a goroutine, sends each value on a channel it owns, closes it when done, and returns the receive-only channel immediately. It's the first stage of a pipeline: each later stage takes an input channel and returns its own output channel, so stages chain as sq(ctx, gen(ctx, 1, 2, 3)). Every send selects on ctx.Done() so the generator stops early if the consumer goes away.",
+      "followUp": "How would you write the same generator as a Go 1.23 iterator?",
+      "explanation": {
+        "steps": [
+          "gen starts a goroutine and returns out right away.",
+          "The goroutine sends each value, then closes out.",
+          "The next stage ranges over out and returns its own channel.",
+          "ctx lets every stage stop early."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g",
+              "label": "gen(ctx, 1,2,3)",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "c1",
+              "label": "<-chan int",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "sq",
+              "label": "sq(ctx, in)",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "c2",
+              "label": "<-chan int",
+              "kind": "channel",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "range in main",
+              "kind": "func",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "g",
+              "to": "c1",
+              "label": "send, close"
+            },
+            {
+              "from": "c1",
+              "to": "sq",
+              "label": ""
+            },
+            {
+              "from": "sq",
+              "to": "c2",
+              "label": "send, close"
+            },
+            {
+              "from": "c2",
+              "to": "m",
+              "label": ""
+            }
+          ],
+          "caption": "Each stage returns a channel that feeds the next."
+        }
+      }
+    },
+    {
+      "id": "pat-pipeline-errors",
+      "level": "senior",
+      "prompt": "How do you handle errors in a multi-stage channel pipeline?",
+      "keyPoints": [
+        {
+          "point": "Send a result type carrying either a value or an error down the pipeline",
+          "weight": 3,
+          "keywords": [
+            "result type",
+            "value or an error",
+            "err field"
+          ]
+        },
+        {
+          "point": "Or cancel the shared context on the first fatal error (errgroup)",
+          "weight": 3,
+          "keywords": [
+            "errgroup",
+            "cancel",
+            "first"
+          ]
+        },
+        {
+          "point": "Each stage forwards or stops based on the error",
+          "weight": 2,
+          "keywords": [
+            "forward",
+            "stop",
+            "skip"
+          ]
+        },
+        {
+          "point": "Decide per error whether it's fatal or per-item",
+          "weight": 2,
+          "keywords": [
+            "fatal",
+            "per-item",
+            "per item"
+          ]
+        }
+      ],
+      "modelAnswer": "First decide whether an error is per-item (one bad record) or fatal (the database is down). For per-item errors, send a Result{Value, Err} down the pipeline so each stage can skip or forward failed items and the sink collects them. For fatal errors, run the stages in an errgroup with a shared context: the failing stage returns its error, the context is cancelled, every stage's select on ctx.Done() fires, and g.Wait() returns the first error.",
+      "followUp": "How would you report which input produced each error?",
+      "explanation": {
+        "steps": [
+          "Per-item error: wrap it in a Result and keep going.",
+          "Fatal error: return it from the stage.",
+          "errgroup cancels ctx; other stages exit.",
+          "The sink or g.Wait() reports errors."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s1",
+              "label": "read",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s2",
+              "label": "parse",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "save",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "sink",
+              "label": "sink (collect Result.Err)",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "eg",
+              "label": "errgroup ctx",
+              "kind": "channel",
+              "col": 1,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "s1",
+              "to": "s2",
+              "label": "Result"
+            },
+            {
+              "from": "s2",
+              "to": "s3",
+              "label": "Result{Err} for bad rows"
+            },
+            {
+              "from": "s3",
+              "to": "sink",
+              "label": ""
+            },
+            {
+              "from": "s3",
+              "to": "eg",
+              "label": "DB down → cancel",
+              "style": "dashed"
+            },
+            {
+              "from": "eg",
+              "to": "s1",
+              "label": "stop",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Per-item errors flow as data; fatal errors cancel everything."
+        }
+      }
+    },
+    {
+      "id": "pat-fanin-merge",
+      "level": "mid",
+      "prompt": "Write (describe) a merge function that fans in several channels into one.",
+      "keyPoints": [
+        {
+          "point": "Start one goroutine per input channel that copies values to the output",
+          "weight": 3,
+          "keywords": [
+            "one goroutine per",
+            "copies",
+            "per input"
+          ]
+        },
+        {
+          "point": "A WaitGroup tracks them; close the output after all finish",
+          "weight": 3,
+          "keywords": [
+            "waitgroup",
+            "close the output",
+            "after all"
+          ]
+        },
+        {
+          "point": "Sends select on ctx.Done() to avoid leaks",
+          "weight": 2,
+          "keywords": [
+            "ctx.done",
+            "select",
+            "leak"
+          ]
+        },
+        {
+          "point": "Output order is not preserved",
+          "weight": 2,
+          "keywords": [
+            "order",
+            "not preserved",
+            "interleav"
+          ]
+        }
+      ],
+      "modelAnswer": "func merge(ctx context.Context, cs ...<-chan T) <-chan T creates out, then starts one goroutine per input channel that ranges over it and forwards each value to out, selecting on ctx.Done() so a departed consumer doesn't leak them. A WaitGroup counts those goroutines, and one more goroutine waits on it and closes out, so the consumer's range ends once every input is drained. Values interleave, so order across inputs is not preserved.",
+      "followUp": "How does reflect.Select let you merge a dynamic number of channels?",
+      "explanation": {
+        "steps": [
+          "For each input, start a copier goroutine.",
+          "Copiers forward values to out.",
+          "wg counts copiers; when all are done, close(out).",
+          "Consumer ranges over out."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "in A",
+              "kind": "channel",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "in B",
+              "kind": "channel",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "in C",
+              "kind": "channel",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "m",
+              "label": "merge (copier per input + wg)",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "out",
+              "label": "out (closed when all done)",
+              "kind": "channel",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "m",
+              "to": "out",
+              "label": ""
+            }
+          ],
+          "caption": "Fan-in merges many channels into one."
+        }
+      }
+    },
+    {
+      "id": "pat-fanout-work",
+      "level": "mid",
+      "prompt": "When does fan-out actually speed things up, and when doesn't it?",
+      "keyPoints": [
+        {
+          "point": "It helps when a stage is slow and its work items are independent",
+          "weight": 3,
+          "keywords": [
+            "independent",
+            "slow"
+          ]
+        },
+        {
+          "point": "It helps I/O-bound work most, and CPU-bound work only up to the number of cores",
+          "weight": 3,
+          "keywords": [
+            "i/o-bound",
+            "io-bound",
+            "cores",
+            "cpu-bound"
+          ]
+        },
+        {
+          "point": "Shared locks or a single downstream bottleneck erase the gain",
+          "weight": 2,
+          "keywords": [
+            "lock",
+            "bottleneck",
+            "contention"
+          ]
+        },
+        {
+          "point": "Coordination overhead makes tiny work items slower",
+          "weight": 2,
+          "keywords": [
+            "overhead",
+            "tiny",
+            "small"
+          ]
+        }
+      ],
+      "modelAnswer": "Fan-out helps when one stage is the slow part and its items are independent. I/O-bound work, like HTTP calls, benefits most because workers spend time waiting; CPU-bound work only scales up to the number of cores. It doesn't help when every worker contends on the same lock or the same downstream bottleneck, like one database table, and for tiny items the channel and scheduling overhead can make it slower than a plain loop. Profile first, then fan out the stage that dominates.",
+      "followUp": "How would you find which stage to fan out?",
+      "explanation": {
+        "steps": [
+          "Find the slowest stage.",
+          "Check items are independent.",
+          "I/O-bound: many workers; CPU-bound: about one per core.",
+          "Watch for shared locks and tiny work items."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "in",
+              "label": "input",
+              "kind": "channel",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "w1",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "w2",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w3",
+              "label": "worker",
+              "kind": "goroutine",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "lock",
+              "label": "shared lock / single DB",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "in",
+              "to": "w1",
+              "label": ""
+            },
+            {
+              "from": "in",
+              "to": "w2",
+              "label": ""
+            },
+            {
+              "from": "in",
+              "to": "w3",
+              "label": ""
+            },
+            {
+              "from": "w1",
+              "to": "lock",
+              "label": "contention",
+              "style": "dashed"
+            },
+            {
+              "from": "w2",
+              "to": "lock",
+              "label": "",
+              "style": "dashed"
+            },
+            {
+              "from": "w3",
+              "to": "lock",
+              "label": "",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Fan-out stops helping when workers share a bottleneck."
+        }
+      }
+    },
+    {
+      "id": "pat-workerpool-generic",
+      "level": "senior",
+      "prompt": "Design a reusable, generic worker pool type in Go. What does its API look like?",
+      "keyPoints": [
+        {
+          "point": "Generic over input and output: Pool[In, Out] with a func(ctx, In) (Out, error)",
+          "weight": 3,
+          "keywords": [
+            "[in, out",
+            "generic",
+            "type parameter",
+            "pool["
+          ]
+        },
+        {
+          "point": "Fixed worker count set at construction",
+          "weight": 2,
+          "keywords": [
+            "worker count",
+            "fixed",
+            "n workers"
+          ]
+        },
+        {
+          "point": "Run or Submit takes a context and returns results and errors",
+          "weight": 3,
+          "keywords": [
+            "context",
+            "ctx",
+            "results"
+          ]
+        },
+        {
+          "point": "Handles shutdown and doesn't leak goroutines",
+          "weight": 2,
+          "keywords": [
+            "shutdown",
+            "leak",
+            "close",
+            "wait"
+          ]
+        }
+      ],
+      "modelAnswer": "type Pool[In, Out any] struct { workers int; fn func(context.Context, In) (Out, error) } with New(workers, fn). A simple API is Run(ctx, inputs []In) ([]Out, error): it starts N workers, feeds inputs through a channel, writes each result at its index, cancels on the first error, and waits for all workers before returning, so nothing leaks. For streaming, Process(ctx, in <-chan In) <-chan Result[Out] returns a channel closed after all workers finish. This repo's internal/workerpool is a similar design.",
+      "followUp": "How would you add per-job timeouts to this API?",
+      "explanation": {
+        "steps": [
+          "Pool[In, Out] stores worker count and the job func.",
+          "Run starts N workers over a jobs channel.",
+          "Workers write results[i]; first error cancels ctx.",
+          "Wait for all workers, then return results or the error."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "api",
+              "label": "Run(ctx, []In)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "jobs",
+              "label": "jobs chan In",
+              "kind": "channel",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "N workers: fn(ctx, in)",
+              "kind": "goroutine",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "res",
+              "label": "[]Out by index",
+              "kind": "store",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "api",
+              "to": "jobs",
+              "label": "feed"
+            },
+            {
+              "from": "jobs",
+              "to": "w",
+              "label": ""
+            },
+            {
+              "from": "w",
+              "to": "res",
+              "label": "results[i]"
+            },
+            {
+              "from": "w",
+              "to": "api",
+              "label": "first error cancels",
+              "style": "dashed"
+            }
+          ],
+          "caption": "A generic pool hides channels behind a small API."
+        }
+      }
+    },
+    {
+      "id": "pat-workerpool-vs-errgroup",
+      "level": "mid",
+      "prompt": "When would you write your own worker pool instead of using errgroup.SetLimit?",
+      "keyPoints": [
+        {
+          "point": "errgroup.SetLimit covers most bounded fan-out with first-error cancellation",
+          "weight": 3,
+          "keywords": [
+            "errgroup",
+            "setlimit",
+            "most"
+          ]
+        },
+        {
+          "point": "Write your own for long-lived pools fed by a queue or stream",
+          "weight": 3,
+          "keywords": [
+            "long-lived",
+            "queue",
+            "stream"
+          ]
+        },
+        {
+          "point": "Or when workers need per-worker state like a connection",
+          "weight": 2,
+          "keywords": [
+            "per-worker",
+            "connection",
+            "state"
+          ]
+        },
+        {
+          "point": "Or to collect all errors, or control backpressure and metrics",
+          "weight": 2,
+          "keywords": [
+            "all errors",
+            "backpressure",
+            "metric"
+          ]
+        }
+      ],
+      "modelAnswer": "For a batch of tasks with bounded concurrency and stop-on-first-error, errgroup with SetLimit is the right default: less code, fewer bugs. Write your own pool when the pool is long-lived and fed by a queue or stream rather than a known list, when each worker needs its own expensive state like a connection or a parser, when you need to collect all errors instead of the first, or when you want explicit control over backpressure, queue depth metrics and graceful draining.",
+      "followUp": "What metrics would you expose from a custom pool?",
+      "explanation": {
+        "steps": [
+          "Known list of tasks, stop on first error: errgroup.SetLimit.",
+          "Endless stream or queue: long-lived pool.",
+          "Workers need their own connection: pool.",
+          "Need all errors or backpressure control: pool."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "Batch or stream?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "eg",
+              "label": "batch → errgroup.SetLimit",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "stream / per-worker state → custom pool",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "eg",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "p",
+              "label": ""
+            }
+          ],
+          "caption": "Default to errgroup; build a pool for long-lived or stateful workers."
+        }
+      }
+    }
+  ]
+}

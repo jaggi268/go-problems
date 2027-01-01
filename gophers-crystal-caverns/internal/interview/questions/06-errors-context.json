@@ -1,0 +1,869 @@
+{
+  "topic": {
+    "id": "errors-context",
+    "name": "Errors, context and shutdown",
+    "reference": ".agents/skills/golang-pro/SKILL.md"
+  },
+  "questions": [
+    {
+      "id": "err-wrap",
+      "level": "mid",
+      "prompt": "How should errors be wrapped and inspected in Go?",
+      "keyPoints": [
+        {
+          "point": "Wrap with fmt.Errorf and %w to add context while keeping the cause",
+          "weight": 3,
+          "keywords": [
+            "%w",
+            "wrap"
+          ]
+        },
+        {
+          "point": "Check sentinel errors with errors.Is",
+          "weight": 2,
+          "keywords": [
+            "errors.is",
+            "sentinel"
+          ]
+        },
+        {
+          "point": "Extract typed errors with errors.As",
+          "weight": 2,
+          "keywords": [
+            "errors.as",
+            "custom error",
+            "error type"
+          ]
+        },
+        {
+          "point": "Handle an error once: either log it or return it, not both",
+          "weight": 2,
+          "keywords": [
+            "log and return",
+            "once",
+            "don't log",
+            "either log"
+          ]
+        }
+      ],
+      "modelAnswer": "Add context as errors travel up with `fmt.Errorf(\"load user %d: %w\", id, err)`, which keeps the original error in the chain. Callers test for sentinel errors like sql.ErrNoRows with errors.Is and pull out typed errors with errors.As, both of which walk the wrap chain. Handle each error once: either return it with context or log it at the boundary, not both, so logs don't repeat the same failure five times.",
+      "followUp": "When would you define a custom error type instead of a sentinel?",
+      "explanation": {
+        "steps": [
+          "Wrap with fmt.Errorf(\"context: %w\", err) as the error travels up.",
+          "errors.Is walks the chain looking for a sentinel like sql.ErrNoRows.",
+          "errors.As walks the chain looking for a type, like *PathError.",
+          "Log once at the boundary; don't log and return at every layer."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "db",
+              "label": "sql.ErrNoRows",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "repo",
+              "label": "\"find user 7: %w\"",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "svc",
+              "label": "\"load profile: %w\"",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "errors.Is(err, sql.ErrNoRows) → 404",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "db",
+              "to": "repo",
+              "label": "wrap"
+            },
+            {
+              "from": "repo",
+              "to": "svc",
+              "label": "wrap"
+            },
+            {
+              "from": "svc",
+              "to": "h",
+              "label": "unwraps chain"
+            }
+          ],
+          "caption": "Each layer adds context; errors.Is still finds the original."
+        }
+      }
+    },
+    {
+      "id": "err-context",
+      "level": "senior",
+      "prompt": "Why should context.Context be the first parameter of blocking operations, and what should you not put in it?",
+      "keyPoints": [
+        {
+          "point": "It carries cancellation and deadlines across API boundaries",
+          "weight": 3,
+          "keywords": [
+            "cancel",
+            "deadline",
+            "timeout"
+          ]
+        },
+        {
+          "point": "Convention: ctx context.Context is the first parameter",
+          "weight": 2,
+          "keywords": [
+            "first parameter",
+            "first param",
+            "first argument",
+            "ctx context.context"
+          ]
+        },
+        {
+          "point": "Don't store a context in a struct",
+          "weight": 2,
+          "keywords": [
+            "struct",
+            "store"
+          ]
+        },
+        {
+          "point": "Only request-scoped values, not optional parameters or dependencies",
+          "weight": 2,
+          "keywords": [
+            "request-scoped",
+            "request scoped",
+            "withvalue",
+            "value"
+          ]
+        }
+      ],
+      "modelAnswer": "A context carries cancellation, deadlines and request-scoped values across API boundaries, so any operation that can block (I/O, RPCs, waiting on channels) takes `ctx context.Context` as its first parameter and respects ctx.Done(). It shouldn't be stored in a struct, because its lifetime is one call or request. Values are only for request-scoped data such as trace IDs, never for optional parameters or dependencies, which should be explicit arguments.",
+      "followUp": "What is the difference between context.WithTimeout and context.WithDeadline?",
+      "explanation": {
+        "steps": [
+          "context.Context carries cancellation and deadlines across function and network calls.",
+          "Blocking functions take ctx as the first parameter and return when ctx.Done() closes.",
+          "Don't store it in a struct; it belongs to one call.",
+          "Values are only for request-scoped data like trace IDs."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "h",
+              "label": "HTTP handler (r.Context())",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "service(ctx)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "db",
+              "label": "db.QueryContext(ctx)",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "api",
+              "label": "client.Do(req.WithContext)",
+              "kind": "service",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "t",
+              "label": "timeout / client left",
+              "kind": "data",
+              "col": 0,
+              "row": 3
+            }
+          ],
+          "edges": [
+            {
+              "from": "h",
+              "to": "s",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "db",
+              "label": ""
+            },
+            {
+              "from": "s",
+              "to": "api",
+              "label": ""
+            },
+            {
+              "from": "t",
+              "to": "h",
+              "label": "cancel flows down",
+              "style": "dashed"
+            }
+          ],
+          "caption": "One context flows down the call tree; cancelling it stops every branch."
+        }
+      }
+    },
+    {
+      "id": "err-shutdown",
+      "level": "senior",
+      "prompt": "How do you implement graceful shutdown of an HTTP server in Go?",
+      "keyPoints": [
+        {
+          "point": "Listen for SIGINT/SIGTERM, for example with signal.NotifyContext",
+          "weight": 3,
+          "keywords": [
+            "signal",
+            "sigterm",
+            "sigint",
+            "notifycontext"
+          ]
+        },
+        {
+          "point": "Call server.Shutdown with a timeout context",
+          "weight": 3,
+          "keywords": [
+            "shutdown",
+            "timeout"
+          ]
+        },
+        {
+          "point": "Shutdown stops accepting connections and lets in-flight requests finish",
+          "weight": 2,
+          "keywords": [
+            "in-flight",
+            "in flight",
+            "drain",
+            "finish",
+            "active connections"
+          ]
+        },
+        {
+          "point": "ListenAndServe returns http.ErrServerClosed, which is not a failure",
+          "weight": 1,
+          "keywords": [
+            "errserverclosed"
+          ]
+        }
+      ],
+      "modelAnswer": "Run ListenAndServe in a goroutine, and in main wait on signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM). When the signal arrives, create a context with a timeout and call srv.Shutdown(ctx): it stops accepting new connections and waits for in-flight requests to finish, up to the timeout. Treat http.ErrServerClosed from ListenAndServe as a normal exit. This repo's main.go follows exactly that pattern.",
+      "followUp": "How would you also stop background workers during shutdown?",
+      "explanation": {
+        "steps": [
+          "Run ListenAndServe in a goroutine.",
+          "Wait on signal.NotifyContext for SIGINT or SIGTERM.",
+          "Call srv.Shutdown with a timeout context: it stops accepting and waits for in-flight requests.",
+          "Treat http.ErrServerClosed as a normal exit."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "os",
+              "label": "OS",
+              "kind": "service"
+            },
+            {
+              "id": "m",
+              "label": "main",
+              "kind": "func"
+            },
+            {
+              "id": "srv",
+              "label": "http.Server",
+              "kind": "service"
+            }
+          ],
+          "messages": [
+            {
+              "from": "os",
+              "to": "m",
+              "label": "SIGTERM"
+            },
+            {
+              "from": "m",
+              "to": "srv",
+              "label": "Shutdown(ctx 10s)"
+            },
+            {
+              "from": "srv",
+              "to": "srv",
+              "label": "stop accepting, drain in-flight"
+            },
+            {
+              "from": "srv",
+              "to": "m",
+              "label": "ListenAndServe returns ErrServerClosed"
+            }
+          ],
+          "caption": "Signal, shutdown with a deadline, drain, exit cleanly."
+        }
+      }
+    },
+    {
+      "id": "err-sentinel-vs-type",
+      "level": "mid",
+      "prompt": "Sentinel errors, error types, or opaque errors: how do you choose?",
+      "keyPoints": [
+        {
+          "point": "Sentinel errors (var ErrNotFound = errors.New) for fixed conditions checked with errors.Is",
+          "weight": 3,
+          "keywords": [
+            "sentinel",
+            "errors.new",
+            "errors.is"
+          ]
+        },
+        {
+          "point": "Custom types when the caller needs data, checked with errors.As",
+          "weight": 3,
+          "keywords": [
+            "custom type",
+            "error type",
+            "errors.as",
+            "data"
+          ]
+        },
+        {
+          "point": "Opaque errors when the caller only needs to know it failed; fewer API promises",
+          "weight": 2,
+          "keywords": [
+            "opaque",
+            "only needs",
+            "api"
+          ]
+        },
+        {
+          "point": "Sentinels and types become part of the public API",
+          "weight": 2,
+          "keywords": [
+            "public api",
+            "part of the api",
+            "contract"
+          ]
+        }
+      ],
+      "modelAnswer": "Use a sentinel like var ErrNotFound = errors.New(\"not found\") when callers need to branch on a fixed condition; they check it with errors.Is. Use a custom error type when the caller needs data, like which field failed validation, and they extract it with errors.As. Otherwise return opaque errors with context and let the caller just log or return them. Both sentinels and types become part of your public API contract, so export them only when callers genuinely need to react differently.",
+      "followUp": "How would you express 'is this error retryable?' without exporting types?",
+      "explanation": {
+        "steps": [
+          "Does the caller need to react differently? If not, opaque error.",
+          "Fixed condition: export a sentinel, check with errors.Is.",
+          "Needs details: export a type, check with errors.As.",
+          "Remember both are API promises."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "Does the caller branch on it?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "op",
+              "label": "no → opaque fmt.Errorf",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "fixed condition → ErrNotFound + errors.Is",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "t",
+              "label": "needs data → *ValidationError + errors.As",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "op",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "s",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "t",
+              "label": ""
+            }
+          ],
+          "caption": "Pick the least the caller needs."
+        }
+      }
+    },
+    {
+      "id": "err-join",
+      "level": "mid",
+      "prompt": "What does errors.Join do, and when would you use it?",
+      "keyPoints": [
+        {
+          "point": "errors.Join combines several errors into one error value",
+          "weight": 3,
+          "keywords": [
+            "combin",
+            "several errors",
+            "multiple errors",
+            "one error"
+          ]
+        },
+        {
+          "point": "errors.Is and errors.As look through every joined error",
+          "weight": 3,
+          "keywords": [
+            "errors.is",
+            "errors.as",
+            "every",
+            "each"
+          ]
+        },
+        {
+          "point": "Nil errors are dropped; Join of all nil returns nil",
+          "weight": 2,
+          "keywords": [
+            "nil"
+          ]
+        },
+        {
+          "point": "Good for validation or cleanup where several things can fail",
+          "weight": 2,
+          "keywords": [
+            "validation",
+            "cleanup",
+            "close"
+          ]
+        }
+      ],
+      "modelAnswer": "errors.Join (Go 1.20) combines several errors into one error value whose message lists them on separate lines. errors.Is and errors.As look through every joined error, so callers can still detect a specific cause. Nil arguments are dropped, and joining only nils returns nil, so you can write return errors.Join(err1, err2) safely. It's ideal for validation that reports every problem at once, or cleanup where closing several resources can each fail.",
+      "followUp": "How does fmt.Errorf with multiple %w verbs compare?",
+      "explanation": {
+        "steps": [
+          "Collect errors as you go: errs = append(errs, err).",
+          "return errors.Join(errs...).",
+          "If all were nil, you get nil.",
+          "errors.Is(err, ErrX) checks every one inside."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "ErrEmail",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "ErrAge",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "n",
+              "label": "nil",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "j",
+              "label": "errors.Join(a, b, nil)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "is",
+              "label": "errors.Is(j, ErrAge) → true",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "j",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "j",
+              "label": ""
+            },
+            {
+              "from": "n",
+              "to": "j",
+              "label": "dropped",
+              "style": "dashed"
+            },
+            {
+              "from": "j",
+              "to": "is",
+              "label": ""
+            }
+          ],
+          "caption": "Join bundles errors; Is and As still see each one."
+        }
+      }
+    },
+    {
+      "id": "err-context-values",
+      "level": "senior",
+      "prompt": "A teammate passes the database handle and user ID via context.WithValue. What do you tell them?",
+      "keyPoints": [
+        {
+          "point": "Dependencies like a DB handle should be explicit parameters or struct fields, not context values",
+          "weight": 3,
+          "keywords": [
+            "explicit",
+            "parameter",
+            "struct field",
+            "dependenc"
+          ]
+        },
+        {
+          "point": "Context values are for request-scoped data crossing API boundaries, like trace or request IDs",
+          "weight": 3,
+          "keywords": [
+            "request-scoped",
+            "trace",
+            "request id"
+          ]
+        },
+        {
+          "point": "Use an unexported key type to avoid collisions",
+          "weight": 2,
+          "keywords": [
+            "unexported",
+            "key type",
+            "collision"
+          ]
+        },
+        {
+          "point": "Values are untyped and hidden, which hurts readability and testing",
+          "weight": 2,
+          "keywords": [
+            "untyped",
+            "hidden",
+            "type safety",
+            "any"
+          ]
+        }
+      ],
+      "modelAnswer": "Context values are hidden, untyped (any) and invisible in function signatures, which makes code hard to read and test. They're meant for request-scoped data that crosses API and process boundaries, like a trace ID, request ID, or the authenticated principal set by middleware. A database handle is a dependency, so it belongs in a struct field or an explicit parameter. If you do store a value, use an unexported key type (type ctxKey struct{}) and typed accessor functions to avoid collisions between packages.",
+      "followUp": "Where is the authenticated user a reasonable context value?",
+      "explanation": {
+        "steps": [
+          "Ask: is it a dependency or per-request data?",
+          "Dependencies go in struct fields.",
+          "Per-request metadata, like trace IDs, may use context.",
+          "Use a private key type and typed getters."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "h",
+              "label": "handler",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "svc",
+              "label": "Service{db}",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "db",
+              "label": "*sql.DB (field)",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "ctx",
+              "label": "ctx: traceID",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "h",
+              "to": "svc",
+              "label": "svc.Get(ctx, id)"
+            },
+            {
+              "from": "svc",
+              "to": "db",
+              "label": "explicit dependency"
+            },
+            {
+              "from": "h",
+              "to": "ctx",
+              "label": "request-scoped only"
+            }
+          ],
+          "caption": "Dependencies explicit; only request metadata in context."
+        }
+      }
+    },
+    {
+      "id": "err-panic-recover-http",
+      "level": "mid",
+      "prompt": "How would you write HTTP middleware that recovers panics, and what should it do besides returning 500?",
+      "keyPoints": [
+        {
+          "point": "A deferred function calls recover() around the next handler",
+          "weight": 3,
+          "keywords": [
+            "recover",
+            "defer"
+          ]
+        },
+        {
+          "point": "Log the panic value with a stack trace (debug.Stack)",
+          "weight": 3,
+          "keywords": [
+            "stack",
+            "log",
+            "debug.stack"
+          ]
+        },
+        {
+          "point": "Return 500 without leaking internal details to the client",
+          "weight": 2,
+          "keywords": [
+            "500",
+            "leak",
+            "internal details"
+          ]
+        },
+        {
+          "point": "Don't recover http.ErrAbortHandler; record metrics",
+          "weight": 2,
+          "keywords": [
+            "erraborthandler",
+            "metric",
+            "alert"
+          ]
+        }
+      ],
+      "modelAnswer": "The middleware wraps next: func(w, r) { defer func() { if v := recover(); v != nil { ... } }(); next.ServeHTTP(w, r) }. In the recover branch, log the panic value with debug.Stack() and the request ID so you can fix the bug, increment a metric or alert, and return a generic 500 without leaking internal details to the client. Re-panic for http.ErrAbortHandler, which is the sanctioned way to abort a response. Remember it only covers the handler's goroutine, not goroutines the handler starts.",
+      "followUp": "Why might writing a 500 fail after the handler already wrote part of the response?",
+      "explanation": {
+        "steps": [
+          "Middleware defers a function before calling next.",
+          "The handler panics.",
+          "The deferred func calls recover(), logs the stack, counts it.",
+          "Client gets a plain 500."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "c",
+              "label": "client",
+              "kind": "service"
+            },
+            {
+              "id": "mw",
+              "label": "recover middleware",
+              "kind": "func"
+            },
+            {
+              "id": "h",
+              "label": "handler",
+              "kind": "func"
+            }
+          ],
+          "messages": [
+            {
+              "from": "c",
+              "to": "mw",
+              "label": "GET /x"
+            },
+            {
+              "from": "mw",
+              "to": "h",
+              "label": "next.ServeHTTP"
+            },
+            {
+              "from": "h",
+              "to": "mw",
+              "label": "panic!"
+            },
+            {
+              "from": "mw",
+              "to": "mw",
+              "label": "recover, log debug.Stack()"
+            },
+            {
+              "from": "mw",
+              "to": "c",
+              "label": "500 Internal Server Error"
+            }
+          ],
+          "caption": "Recover at the boundary, log the stack, return 500."
+        }
+      }
+    },
+    {
+      "id": "err-deadline-propagation",
+      "level": "senior",
+      "prompt": "A request has a 2s deadline and calls three services in sequence. How do you make sure the deadline is respected end to end?",
+      "keyPoints": [
+        {
+          "point": "Derive one context with WithTimeout at the edge and pass it to every call",
+          "weight": 3,
+          "keywords": [
+            "withtimeout",
+            "pass it",
+            "one context",
+            "derive"
+          ]
+        },
+        {
+          "point": "Each client call uses the ctx (NewRequestWithContext, QueryContext)",
+          "weight": 3,
+          "keywords": [
+            "newrequestwithcontext",
+            "querycontext",
+            "withcontext"
+          ]
+        },
+        {
+          "point": "Deadlines propagate across services via headers or gRPC metadata",
+          "weight": 2,
+          "keywords": [
+            "header",
+            "grpc",
+            "metadata",
+            "propagat"
+          ]
+        },
+        {
+          "point": "Child calls may set shorter per-call timeouts; never longer than the parent",
+          "weight": 2,
+          "keywords": [
+            "shorter",
+            "per-call",
+            "never longer",
+            "child"
+          ]
+        }
+      ],
+      "modelAnswer": "Create ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second) at the edge and pass that single context down to every call: http.NewRequestWithContext, db.QueryContext, gRPC calls. Each downstream call then fails fast once the remaining budget is gone instead of each having its own 2s. You can derive shorter per-call timeouts from it, but a child can never extend the parent's deadline. gRPC propagates the deadline to the next service in metadata automatically; for HTTP you pass the remaining time in a header so the callee can respect it too.",
+      "followUp": "What should a service do when it receives a request whose deadline has already passed?",
+      "explanation": {
+        "steps": [
+          "Edge: ctx with 2s deadline.",
+          "Call A uses ctx: takes 0.8s.",
+          "Call B uses ctx: 1.2s left.",
+          "Call C: if budget is gone, ctx.Err() = DeadlineExceeded, fail fast."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "e",
+              "label": "edge (2s budget)",
+              "kind": "func"
+            },
+            {
+              "id": "a",
+              "label": "service A",
+              "kind": "service"
+            },
+            {
+              "id": "b",
+              "label": "service B",
+              "kind": "service"
+            },
+            {
+              "id": "c",
+              "label": "service C",
+              "kind": "service"
+            }
+          ],
+          "messages": [
+            {
+              "from": "e",
+              "to": "a",
+              "label": "ctx (2.0s left)"
+            },
+            {
+              "from": "a",
+              "to": "e",
+              "label": "0.8s"
+            },
+            {
+              "from": "e",
+              "to": "b",
+              "label": "ctx (1.2s left)"
+            },
+            {
+              "from": "b",
+              "to": "e",
+              "label": "1.0s"
+            },
+            {
+              "from": "e",
+              "to": "c",
+              "label": "ctx (0.2s left)"
+            },
+            {
+              "from": "c",
+              "to": "e",
+              "label": "DeadlineExceeded: fail fast",
+              "style": "dashed"
+            }
+          ],
+          "caption": "One shared budget flows through every call."
+        }
+      }
+    }
+  ]
+}

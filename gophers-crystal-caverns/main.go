@@ -36,9 +36,19 @@ func newEvaluator() interview.Evaluator {
 	return interview.NewOllamaEvaluator(os.Getenv("INTERVIEW_LLM_URL"), os.Getenv("INTERVIEW_LLM_MODEL"), timeout)
 }
 
-func newHandler(ev interview.Evaluator) http.Handler {
+// loadBank uses the questions compiled into the binary, or the *.json files
+// in INTERVIEW_QUESTIONS_DIR when it is set, so you can edit questions and
+// restart without rebuilding.
+func loadBank() (*interview.Bank, error) {
+	if dir := os.Getenv("INTERVIEW_QUESTIONS_DIR"); dir != "" {
+		return interview.LoadBank(os.DirFS(dir), ".")
+	}
+	return interview.DefaultBank()
+}
+
+func newHandler(bank *interview.Bank, ev interview.Evaluator) http.Handler {
 	mux := http.NewServeMux()
-	interview.NewServer(interview.NewStore(2*time.Hour, 500), ev).Register(mux)
+	interview.NewServer(bank, interview.NewStore(2*time.Hour, 500), ev).Register(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -51,10 +61,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	bank, err := loadBank()
+	if err != nil {
+		log.Fatalf("load interview questions: %v", err)
+	}
 	evaluator := newEvaluator()
 	server := &http.Server{
 		Addr:              "127.0.0.1:8080",
-		Handler:           newHandler(evaluator),
+		Handler:           newHandler(bank, evaluator),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serverErrors := make(chan error, 1)
@@ -63,7 +77,7 @@ func main() {
 	}()
 
 	log.Println("Archive Rescue: Go Ops is ready at http://127.0.0.1:8080")
-	log.Printf("Interview game at http://127.0.0.1:8080/interview.html (grader: %s)", evaluator.Name())
+	log.Printf("Interview game at http://127.0.0.1:8080/interview.html (%d questions, grader: %s)", len(bank.Questions), evaluator.Name())
 	select {
 	case err := <-serverErrors:
 		if !errors.Is(err, http.ErrServerClosed) {

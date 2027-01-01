@@ -27,12 +27,12 @@ type QuestionView struct {
 	TopicName string `json:"topicName"`
 	Level     string `json:"level"`
 	Prompt    string `json:"prompt"`
-	SkillRef  string `json:"skillRef"`
+	Reference string `json:"reference"`
 }
 
-func viewOf(q Question) QuestionView {
-	t, _ := TopicByID(q.Topic)
-	return QuestionView{ID: q.ID, Topic: q.Topic, TopicName: t.Name, Level: q.Level, Prompt: q.Prompt, SkillRef: t.SkillRef}
+func (s *Session) viewOf(q Question) QuestionView {
+	t, _ := s.bank.TopicByID(q.Topic)
+	return QuestionView{ID: q.ID, Topic: q.Topic, TopicName: t.Name, Level: q.Level, Prompt: q.Prompt, Reference: t.Reference}
 }
 
 // TopicScore is the average for one topic.
@@ -60,6 +60,7 @@ type Summary struct {
 type Session struct {
 	ID        string
 	Player    string
+	bank      *Bank
 	created   time.Time
 	mu        sync.Mutex
 	questions []Question
@@ -114,10 +115,10 @@ func (s *Session) Submit(ctx context.Context, ev Evaluator, answer string) (Eval
 		grade Evaluation
 		err   error
 	)
-	if answer == "" {
+	if answer == "" || IsDontKnow(answer) {
 		grade, err = RubricEvaluator{}.Evaluate(ctx, q, "")
-		grade.Score, grade.Verdict = 0, "Skipped: study the model answer"
-		grade.Strengths = nil
+		grade.Score, grade.Verdict = 0, "No problem: let's walk through it together"
+		grade.Strengths, grade.Note = nil, ""
 	} else {
 		grade, err = ev.Evaluate(ctx, q, answer)
 	}
@@ -128,7 +129,7 @@ func (s *Session) Submit(ctx context.Context, ev Evaluator, answer string) (Eval
 	if err != nil {
 		return Evaluation{}, fmt.Errorf("grade answer: %w", err)
 	}
-	s.results = append(s.results, Result{Question: viewOf(q), Answer: answer, Evaluation: grade})
+	s.results = append(s.results, Result{Question: s.viewOf(q), Answer: answer, Evaluation: grade})
 	return grade, nil
 }
 
@@ -148,17 +149,17 @@ func (s *Session) View() View {
 		v.MaxSoFar += r.Evaluation.MaxScore
 	}
 	if v.Index < v.Total {
-		q := viewOf(s.questions[v.Index])
+		q := s.viewOf(s.questions[v.Index])
 		v.Question = &q
 	} else {
 		v.Done = true
-		sum := summarize(s.results)
+		sum := summarize(s.bank, s.results)
 		v.Summary = &sum
 	}
 	return v
 }
 
-func summarize(results []Result) Summary {
+func summarize(bank *Bank, results []Result) Summary {
 	sum := Summary{StudyNext: []string{}, Recommends: []string{}}
 	type agg struct{ total, count int }
 	byTopic := map[string]*agg{}
@@ -186,7 +187,7 @@ func summarize(results []Result) Summary {
 	default:
 		sum.Level = "Keep practicing"
 	}
-	for _, t := range Topics {
+	for _, t := range bank.Topics {
 		a := byTopic[t.ID]
 		if a == nil {
 			continue
@@ -221,7 +222,7 @@ func summarize(results []Result) Summary {
 				sum.StudyNext = append(sum.StudyNext, r.Question.TopicName+": "+m)
 			}
 		}
-		if ref := r.Question.SkillRef; ref != "" && !seenRef[ref] {
+		if ref := r.Question.Reference; ref != "" && !seenRef[ref] {
 			seenRef[ref] = true
 			sum.Recommends = append(sum.Recommends, ref)
 		}
@@ -243,13 +244,13 @@ func NewStore(ttl time.Duration, limit int) *Store {
 	return &Store{sessions: map[string]*Session{}, ttl: ttl, limit: limit, now: time.Now}
 }
 
-// Create starts a new session with the given questions.
-func (st *Store) Create(player string, questions []Question) (*Session, error) {
+// Create starts a new session with questions from bank.
+func (st *Store) Create(bank *Bank, player string, questions []Question) (*Session, error) {
 	id, err := newID()
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{ID: id, Player: player, created: st.now(), questions: questions}
+	s := &Session{ID: id, Player: player, bank: bank, created: st.now(), questions: questions}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.pruneLocked()
@@ -278,6 +279,20 @@ func (st *Store) pruneLocked() {
 			delete(st.sessions, id)
 		}
 	}
+}
+
+var dontKnowPhrases = []string{"i don't know", "i dont know", "idk", "no idea", "not sure", "don't know", "dont know", "i have no idea", "pass", "skip", "help", "explain", "i'm stuck", "im stuck", "no clue"}
+
+// IsDontKnow reports whether a short answer just says the player doesn't
+// know, so the game explains instead of grading.
+func IsDontKnow(answer string) bool {
+	a := strings.ToLower(strings.TrimSpace(answer))
+	a = strings.Trim(a, ".!? ")
+	a = strings.ReplaceAll(a, "’", "'")
+	if len(a) > 40 {
+		return false
+	}
+	return slices.Contains(dontKnowPhrases, a)
 }
 
 func newID() (string, error) {

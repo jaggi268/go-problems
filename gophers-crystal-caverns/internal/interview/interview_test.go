@@ -9,33 +9,49 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
+func testBank(t *testing.T) *Bank {
+	t.Helper()
+	b, err := DefaultBank()
+	if err != nil {
+		t.Fatalf("load question bank: %v", err)
+	}
+	return b
+}
+
 func question(t *testing.T, id string) Question {
 	t.Helper()
-	for _, q := range Bank {
-		if q.ID == id {
-			return q
-		}
+	q, ok := testBank(t).Question(id)
+	if !ok {
+		t.Fatalf("question %q not found", id)
 	}
-	t.Fatalf("question %q not found", id)
-	return Question{}
+	return q
 }
 
 func TestBankIsWellFormed(t *testing.T) {
-	seen := map[string]bool{}
-	for _, q := range Bank {
+	b := testBank(t)
+	if len(b.Questions) < 100 {
+		t.Fatalf("bank has %d questions, want at least 100", len(b.Questions))
+	}
+	perTopic := map[string]int{}
+	for _, q := range b.Questions {
+		perTopic[q.Topic]++
+	}
+	for _, topic := range b.Topics {
+		if perTopic[topic.ID] < 3 {
+			t.Errorf("topic %q has %d questions, want at least 3", topic.ID, perTopic[topic.ID])
+		}
+	}
+	for _, q := range b.Questions {
 		t.Run(q.ID, func(t *testing.T) {
-			if seen[q.ID] {
-				t.Fatalf("duplicate id")
+			if len(q.KeyPoints) < 3 {
+				t.Fatalf("question needs at least 3 key points")
 			}
-			seen[q.ID] = true
-			if _, ok := TopicByID(q.Topic); !ok {
-				t.Fatalf("unknown topic %q", q.Topic)
-			}
-			if q.Prompt == "" || q.ModelAnswer == "" || len(q.KeyPoints) < 3 {
-				t.Fatalf("question needs a prompt, model answer and at least 3 key points")
+			if len(q.Explanation.Steps) < 3 || q.Explanation.Diagram == nil {
+				t.Fatalf("question needs at least 3 explanation steps and a diagram")
 			}
 			// The model answer should score well against its own rubric.
 			ev, err := RubricEvaluator{}.Evaluate(context.Background(), q, q.ModelAnswer)
@@ -146,7 +162,7 @@ func TestOllamaEvaluator(t *testing.T) {
 		wantNote   bool
 	}{
 		{name: "model grade", status: http.StatusOK,
-			reply:     `{"score":8,"verdict":"Solid answer.","strengths":["uses %w"],"missing":["errors.As"]}`,
+			reply:     `{"score":8,"verdict":"Solid answer.","strengths":["uses %w"],"missing":["errors.As"],"tip":"Reach for errors.As when you need fields."}`,
 			wantScore: 8, wantGrader: "local model phi4-mini"},
 		{name: "score is clamped", status: http.StatusOK,
 			reply:     `{"score":42,"verdict":"","strengths":[],"missing":[]}`,
@@ -174,8 +190,11 @@ func TestOllamaEvaluator(t *testing.T) {
 			if (res.Note != "") != tt.wantNote {
 				t.Fatalf("note = %q, wantNote %v", res.Note, tt.wantNote)
 			}
-			if res.ModelAnswer != q.ModelAnswer || res.Verdict == "" {
+			if res.ModelAnswer != q.ModelAnswer || res.Verdict == "" || res.Explanation == nil {
 				t.Fatalf("model answer and verdict should always be set: %+v", res)
+			}
+			if tt.name == "model grade" && res.Tip == "" {
+				t.Fatalf("tip from the model should be passed through")
 			}
 			if len(*got) != 1 {
 				t.Fatalf("chat calls = %d, want 1", len(*got))
@@ -188,6 +207,55 @@ func TestOllamaEvaluator(t *testing.T) {
 				t.Fatalf("answer should be fenced as data in the prompt")
 			}
 		})
+	}
+}
+
+func TestLoadBankValidation(t *testing.T) {
+	valid := `{"topic":{"id":"t","name":"T"},"questions":[{"id":"q1","level":"mid","prompt":"p","keyPoints":[{"point":"x","keywords":["x"]}],"modelAnswer":"x","followUp":"","explanation":{"steps":["s"],"diagram":{"type":"flow","nodes":[{"id":"a","label":"A","kind":"data","col":0,"row":0}],"edges":[]}}}]}`
+	tests := []struct {
+		name    string
+		files   map[string]string
+		wantErr string
+	}{
+		{name: "valid", files: map[string]string{"q/a.json": valid}},
+		{name: "no files", files: map[string]string{"q/readme.txt": "hi"}, wantErr: "no question files"},
+		{name: "bad json", files: map[string]string{"q/a.json": "{"}, wantErr: "parse q/a.json"},
+		{name: "unknown field", files: map[string]string{"q/a.json": strings.Replace(valid, `"level"`, `"levl"`, 1)}, wantErr: "unknown field"},
+		{name: "bad level", files: map[string]string{"q/a.json": strings.Replace(valid, `"mid"`, `"expert"`, 1)}, wantErr: "level"},
+		{name: "bad edge", files: map[string]string{"q/a.json": strings.Replace(valid, `"edges":[]`, `"edges":[{"from":"a","to":"zz"}]`, 1)}, wantErr: "unknown id"},
+		{name: "bad kind", files: map[string]string{"q/a.json": strings.Replace(valid, `"kind":"data"`, `"kind":"robot"`, 1)}, wantErr: "kind"},
+		{name: "duplicate id", files: map[string]string{"q/a.json": valid, "q/b.json": strings.Replace(valid, `"id":"t"`, `"id":"t2"`, 1)}, wantErr: "already defined"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := fstest.MapFS{}
+			for name, body := range tt.files {
+				fsys[name] = &fstest.MapFile{Data: []byte(body)}
+			}
+			b, err := LoadBank(fsys, "q")
+			if tt.wantErr == "" {
+				if err != nil || len(b.Questions) != 1 || b.Questions[0].Topic != "t" || b.Questions[0].KeyPoints[0].Weight != 1 {
+					t.Fatalf("LoadBank() = %+v, %v", b, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestIsDontKnow(t *testing.T) {
+	for _, a := range []string{"I don't know", "idk", "No idea.", "not sure", "I’m stuck"} {
+		if !IsDontKnow(a) {
+			t.Errorf("IsDontKnow(%q) = false", a)
+		}
+	}
+	for _, a := range []string{"I don't know the exact API but you use a mutex", "pass the context down"} {
+		if IsDontKnow(a) {
+			t.Errorf("IsDontKnow(%q) = true", a)
+		}
 	}
 }
 
@@ -226,11 +294,24 @@ func TestOllamaStatus(t *testing.T) {
 }
 
 func TestPick(t *testing.T) {
-	all, err := Pick(nil, 0, nil)
-	if err != nil || len(all) != len(Bank) {
+	b := testBank(t)
+	all, err := b.Pick(nil, nil, 0, nil)
+	if err != nil || len(all) != len(b.Questions) {
 		t.Fatalf("Pick(all) = %d, %v", len(all), err)
 	}
-	qs, err := Pick([]string{"generics"}, 2, nil)
+	seniors, err := b.Pick([]string{"worker-pools"}, []string{"senior"}, 0, nil)
+	if err != nil || len(seniors) == 0 {
+		t.Fatalf("Pick(worker-pools, senior) = %d, %v", len(seniors), err)
+	}
+	for _, q := range seniors {
+		if q.Level != "senior" || q.Topic != "worker-pools" {
+			t.Fatalf("got %s/%s", q.Topic, q.Level)
+		}
+	}
+	if _, err := b.Pick(nil, []string{"wizard"}, 1, nil); err == nil {
+		t.Fatal("want error for unknown level")
+	}
+	qs, err := b.Pick([]string{"generics"}, nil, 2, nil)
 	if err != nil || len(qs) != 2 {
 		t.Fatalf("Pick(generics, 2) = %d, %v", len(qs), err)
 	}
@@ -239,18 +320,19 @@ func TestPick(t *testing.T) {
 			t.Fatalf("got topic %q", q.Topic)
 		}
 	}
-	if _, err := Pick([]string{"cobol"}, 3, nil); err == nil {
+	if _, err := b.Pick([]string{"cobol"}, nil, 3, nil); err == nil {
 		t.Fatal("want error for unknown topic")
 	}
 }
 
 func TestSessionFlow(t *testing.T) {
-	qs, err := Pick([]string{"concurrency", "testing"}, 3, nil)
+	b := testBank(t)
+	qs, err := b.Pick([]string{"concurrency", "testing"}, nil, 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	store := NewStore(time.Hour, 10)
-	s, err := store.Create("Jaggi", qs)
+	s, err := store.Create(b, "Jaggi", qs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,8 +340,8 @@ func TestSessionFlow(t *testing.T) {
 	if _, err := s.Submit(ctx, RubricEvaluator{}, qs[0].ModelAnswer); err != nil {
 		t.Fatal(err)
 	}
-	if ev, err := s.Submit(ctx, RubricEvaluator{}, ""); err != nil || ev.Score != 0 {
-		t.Fatalf("skip: score %d, err %v", ev.Score, err)
+	if ev, err := s.Submit(ctx, RubricEvaluator{}, "I don't know"); err != nil || ev.Score != 0 || ev.Explanation == nil || ev.Explanation.Diagram == nil {
+		t.Fatalf("don't know: score %d, explanation %v, err %v", ev.Score, ev.Explanation, err)
 	}
 	v := s.View()
 	if v.Index != 2 || v.Done || v.Question == nil || v.Question.ID != qs[2].ID {
@@ -290,8 +372,9 @@ func (s slowEvaluator) Evaluate(ctx context.Context, q Question, a string) (Eval
 }
 
 func TestSessionRejectsConcurrentSubmit(t *testing.T) {
-	qs, _ := Pick(nil, 2, nil)
-	s, _ := NewStore(time.Hour, 10).Create("x", qs)
+	b := testBank(t)
+	qs, _ := b.Pick(nil, nil, 2, nil)
+	s, _ := NewStore(time.Hour, 10).Create(b, "x", qs)
 	ev := slowEvaluator{release: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
@@ -326,26 +409,27 @@ func TestStoreExpiry(t *testing.T) {
 	st := NewStore(time.Minute, 1)
 	now := time.Now()
 	st.now = func() time.Time { return now }
-	qs, _ := Pick(nil, 1, nil)
-	s, err := st.Create("a", qs)
+	b := testBank(t)
+	qs, _ := b.Pick(nil, nil, 1, nil)
+	s, err := st.Create(b, "a", qs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Create("b", qs); err == nil {
+	if _, err := st.Create(b, "b", qs); err == nil {
 		t.Fatal("want limit error")
 	}
 	now = now.Add(2 * time.Minute)
 	if _, ok := st.Get(s.ID); ok {
 		t.Fatal("session should have expired")
 	}
-	if _, err := st.Create("c", qs); err != nil {
+	if _, err := st.Create(b, "c", qs); err != nil {
 		t.Fatalf("expired sessions should free space: %v", err)
 	}
 }
 
 func TestHTTPFlow(t *testing.T) {
 	mux := http.NewServeMux()
-	srv := NewServer(NewStore(time.Hour, 10), RubricEvaluator{})
+	srv := NewServer(testBank(t), NewStore(time.Hour, 10), RubricEvaluator{})
 	srv.Shuffle = nil
 	srv.Register(mux)
 	ts := httptest.NewServer(mux)

@@ -66,6 +66,19 @@
     .history strong{color:var(--ink)}
     .error{color:var(--red);margin-top:10px}
     .footer{color:var(--muted);font-size:.85rem;margin-top:26px}
+    .levels{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+    .explain{border:1px solid var(--line);border-radius:14px;background:#0f1a1b;padding:14px 16px;margin-top:14px}
+    .explain>summary{font-size:1rem}
+    .explain h3{font:700 1.05rem Georgia,serif;margin:12px 0 6px;color:var(--ink)}
+    .diagram{overflow-x:auto;margin:10px 0 4px;border:1px solid var(--line);border-radius:12px;background:#0b1415;padding:6px}
+    .diagram svg{display:block;max-width:100%;height:auto;margin:auto}
+    .caption{color:var(--muted);font-size:.86rem;margin:4px 2px 10px}
+    .steps{margin:6px 0 0;padding-left:22px}
+    .steps li{margin:6px 0}
+    .tip{border-left:3px solid var(--gold);padding:8px 12px;margin:12px 0 0;background:#182526;border-radius:0 10px 10px 0}
+    .tip strong{color:var(--gold)}
+    .legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:.78rem;margin:2px 4px}
+    .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:2px solid}
     [hidden]{display:none!important}
     @media (max-width:640px){.cols{grid-template-columns:1fr}.tscore{grid-template-columns:1fr 1fr 40px}.grade{grid-template-columns:1fr}}
   </style>
@@ -83,15 +96,17 @@
 
   <section id="setup">
     <h1>Mock Go interview</h1>
-    <p class="lead">Mira plays the interviewer and asks senior-level Go questions drawn from this repo's <code>golang-pro</code> skill. Type your answer the way you'd say it out loud. An evaluator grades each one with a score, what you got right, what you missed and a model answer.</p>
+    <p class="lead">Mira plays the interviewer and asks Go questions from a bank of <span id="qtotal">100+</span>: Go Tour basics, worker pools and concurrency, the pitfalls a developer with a few years of Go runs into, design patterns and system design. Type your answer the way you'd say it out loud. An evaluator grades each one, and when you're stuck it draws the problem and walks you through it step by step.</p>
     <div class="card">
       <h2>Set up your interview</h2>
       <label class="field" for="player">Your name</label>
       <input type="text" id="player" maxlength="40" placeholder="Candidate" autocomplete="off">
       <label class="field">Topics (none ticked means all)</label>
       <div class="topics" id="topics"></div>
+      <label class="field">Levels (none ticked means all)</label>
+      <div class="levels" id="levels"></div>
       <label class="field" for="count">Number of questions</label>
-      <select id="count"><option value="3">3 (quick round)</option><option value="5" selected>5 (standard)</option><option value="8">8 (long)</option><option value="12">12 (full loop)</option></select>
+      <select id="count"><option value="3">3 (quick round)</option><option value="5" selected>5 (standard)</option><option value="8">8 (long)</option><option value="12">12 (full loop)</option><option value="20">20 (marathon)</option></select>
       <div class="row"><button class="btn" id="start">Start interview</button><span class="by" id="graderdetail"></span></div>
       <p class="error" id="setuperror" role="alert"></p>
     </div>
@@ -109,7 +124,7 @@
       <textarea id="answer" maxlength="6000" placeholder="Explain your reasoning, name the Go tools you'd use, and mention trade-offs."></textarea>
       <div class="row">
         <button class="btn" id="submit">Submit answer</button>
-        <button class="btn ghost" id="skip">Skip question</button>
+        <button class="btn ghost" id="skip">I don't know, explain it</button>
         <span class="by" id="grading" hidden>The evaluator is grading your answer...</span>
       </div>
       <p class="error" id="playerror" role="alert"></p>
@@ -125,6 +140,15 @@
         <div class="gap"><h3>What was missing</h3><ul id="gmissing"></ul></div>
       </div>
       <p class="note" id="gnote" hidden></p>
+      <details class="explain" id="explain">
+        <summary id="explainsum">See the visual explanation</summary>
+        <div class="diagram" id="gdiagram"></div>
+        <div class="legend" id="glegend"></div>
+        <p class="caption" id="gcaption"></p>
+        <h3>Step by step</h3>
+        <ol class="steps" id="gsteps"></ol>
+        <p class="tip" id="gtip" hidden></p>
+      </details>
       <details><summary>Model answer</summary><p class="model" id="gmodel"></p></details>
       <p class="followup" id="gfollow"></p>
       <div class="row"><button class="btn" id="next">Next question</button></div>
@@ -180,6 +204,14 @@ async function loadConfig() {
     g.querySelector("strong").textContent = cfg.evaluator.available ? cfg.evaluator.name : "rubric (fallback)";
     g.className = "pill " + (cfg.evaluator.available ? "ok" : "warn");
     $("#graderdetail").textContent = cfg.evaluator.detail;
+    $("#qtotal").textContent = cfg.questions;
+    const lv = $("#levels"); lv.replaceChildren();
+    for (const l of cfg.levels || []) {
+      const label = document.createElement("label"); label.className = "topic";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.value = l;
+      const span = document.createElement("span"); span.textContent = l;
+      label.append(cb, span); lv.append(label);
+    }
     const box = $("#topics");
     box.replaceChildren();
     for (const t of cfg.topics) {
@@ -228,6 +260,7 @@ function renderEvaluation(ev, v) {
   setList($("#gmissing"), ev.missing, "Nothing major. Nice work.");
   $("#gnote").hidden = !ev.note; $("#gnote").textContent = ev.note || "";
   $("#gmodel").textContent = ev.modelAnswer;
+  renderExplanation(ev);
   $("#gfollow").textContent = ev.followUp ? "Follow-up to think about: " + ev.followUp : "";
   $("#next").textContent = v.done ? "See my results" : "Next question";
   $("#result").hidden = false;
@@ -264,8 +297,160 @@ function renderSummary(v) {
   }
 }
 
+const NS = "http://www.w3.org/2000/svg";
+const KIND = {
+  goroutine: {stroke: "#a7e6bd", fill: "#16312a", rx: 22, name: "goroutine"},
+  channel:   {stroke: "#ffd47b", fill: "#2e2816", rx: 8,  name: "channel"},
+  data:      {stroke: "#a6bbb2", fill: "#1a2729", rx: 6,  name: "data / value"},
+  func:      {stroke: "#8fc7ff", fill: "#15263a", rx: 6,  name: "function / step"},
+  store:     {stroke: "#c9a7ff", fill: "#241b36", rx: 12, name: "store / state"},
+  service:   {stroke: "#ff9c87", fill: "#351f1b", rx: 6,  name: "external / service"},
+};
+function el(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function wrap(label, width) {
+  const words = String(label).split(/\s+/); const lines = []; let cur = "";
+  for (const w of words) {
+    if ((cur + " " + w).trim().length > width && cur) { lines.push(cur); cur = w; } else { cur = (cur + " " + w).trim(); }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
+}
+function addText(svg, x, y, label, width, cls) {
+  const lines = wrap(label, width);
+  const t = el("text", {x, y: y - (lines.length - 1) * 7, "text-anchor": "middle", "dominant-baseline": "middle", fill: "#edf5e8", "font-size": 12, class: cls || ""});
+  lines.forEach((line, i) => t.append(el("tspan", {x, dy: i ? 14 : 0}, line)));
+  svg.append(t);
+}
+function defs(svg) {
+  const d = el("defs");
+  for (const [id, color] of [["arrow", "#a6bbb2"], ["arrowd", "#ff9c87"]]) {
+    const m = el("marker", {id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse"});
+    m.append(el("path", {d: "M0,0 L10,5 L0,10 z", fill: color}));
+    d.append(m);
+  }
+  svg.append(d);
+}
+function edgeLabel(svg, x, y, label) {
+  if (!label) return;
+  const w = Math.min(190, label.length * 6.4 + 10);
+  svg.append(el("rect", {x: x - w / 2, y: y - 10, width: w, height: 18, rx: 5, fill: "#0b1415", opacity: 0.9}));
+  svg.append(el("text", {x, y: y + 3, "text-anchor": "middle", fill: "#ffd47b", "font-size": 11}, label.length > 30 ? label.slice(0, 29) + "…" : label));
+}
+function clip(cx, cy, tx, ty, hw, hh) {
+  const dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return [cx, cy];
+  const s = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
+  return [cx + dx * s, cy + dy * s];
+}
+function renderFlow(d) {
+  const CW = 250, CH = 100, NW = 164, NH = 50, PAD = 16;
+  const c0 = Math.min(...d.nodes.map(n => n.col)), r0 = Math.min(...d.nodes.map(n => n.row));
+  const cols = Math.max(...d.nodes.map(n => n.col)) - c0 + 1, rows = Math.max(...d.nodes.map(n => n.row)) - r0 + 1;
+  const W = cols * CW + PAD, H = rows * CH + PAD;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, width: W, role: "img"});
+  svg.append(el("title", {}, d.caption || "Diagram"));
+  defs(svg);
+  const pos = {};
+  for (const n of d.nodes) pos[n.id] = {x: PAD / 2 + (n.col - c0) * CW + CW / 2, y: PAD / 2 + (n.row - r0) * CH + CH / 2};
+  const pairs = new Set((d.edges || []).map(e => e.from + "→" + e.to));
+  const labels = [];
+  for (const e of d.edges || []) {
+    const a0 = pos[e.from], b0 = pos[e.to]; if (!a0 || !b0) continue;
+    // Two arrows between the same pair (A→B and B→A) are drawn side by side.
+    let ox = 0, oy = 0;
+    if (pairs.has(e.to + "→" + e.from)) {
+      const len = Math.hypot(b0.x - a0.x, b0.y - a0.y) || 1;
+      ox = -(b0.y - a0.y) / len * 9; oy = (b0.x - a0.x) / len * 9;
+    }
+    const a = {x: a0.x + ox, y: a0.y + oy}, b = {x: b0.x + ox, y: b0.y + oy};
+    const [x1, y1] = clip(a.x, a.y, b.x, b.y, NW / 2, NH / 2);
+    const [x2, y2] = clip(b.x, b.y, a.x, a.y, NW / 2 + 3, NH / 2 + 3);
+    const dashed = e.style === "dashed";
+    svg.append(el("line", {x1, y1, x2, y2, stroke: dashed ? "#ff9c87" : "#a6bbb2", "stroke-width": 1.6, "stroke-dasharray": dashed ? "5 4" : "", "marker-end": `url(#${dashed ? "arrowd" : "arrow"})`}));
+    const flat = Math.abs(y2 - y1) < 4;
+    labels.push([(x1 + x2) / 2 + ox * 2.2, (y1 + y2) / 2 + oy * 2.2 - (flat && !oy ? 14 : 0), e.label]);
+  }
+  for (const n of d.nodes) {
+    const k = KIND[n.kind] || KIND.data, p = pos[n.id];
+    const g = el("g");
+    g.append(el("rect", {x: p.x - NW / 2, y: p.y - NH / 2, width: NW, height: NH, rx: k.rx, fill: k.fill, stroke: k.stroke, "stroke-width": 2}));
+    if (n.kind === "channel") for (let i = 1; i <= 3; i++) g.append(el("line", {x1: p.x - NW / 2 + i * 10, y1: p.y - NH / 2 + 6, x2: p.x - NW / 2 + i * 10, y2: p.y + NH / 2 - 6, stroke: k.stroke, opacity: 0.5}));
+    svg.append(g);
+    addText(svg, p.x + (n.kind === "channel" ? 14 : 0), p.y, n.label, n.kind === "channel" ? 20 : 24);
+  }
+  for (const [lx, ly, label] of labels) edgeLabel(svg, lx, ly, label);
+  return svg;
+}
+function renderSequence(d) {
+  const AW = 180, TOP = 60, ROW = 42, PAD = 16;
+  const idx = {}; d.actors.forEach((a, i) => idx[a.id] = i);
+  const W = d.actors.length * AW + PAD + 150, H = TOP + (d.messages.length + 1) * ROW;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${H}`, width: W, role: "img"});
+  svg.append(el("title", {}, d.caption || "Sequence diagram"));
+  defs(svg);
+  const x = i => PAD / 2 + i * AW + AW / 2;
+  d.actors.forEach((a, i) => {
+    const k = KIND[a.kind] || KIND.data;
+    svg.append(el("line", {x1: x(i), y1: TOP - 8, x2: x(i), y2: H - 10, stroke: "#35504d", "stroke-dasharray": "4 4"}));
+    svg.append(el("rect", {x: x(i) - 76, y: 8, width: 152, height: 40, rx: k.rx, fill: k.fill, stroke: k.stroke, "stroke-width": 2}));
+    addText(svg, x(i), 28, a.label, 22);
+  });
+  d.messages.forEach((m, r) => {
+    const y = TOP + (r + 1) * ROW - 10, a = idx[m.from], b = idx[m.to];
+    const dashed = m.style === "dashed", color = dashed ? "#ff9c87" : "#a6bbb2";
+    if (a === b) {
+      svg.append(el("path", {d: `M${x(a)},${y - 8} h34 v16 h-30`, fill: "none", stroke: color, "stroke-width": 1.6, "stroke-dasharray": dashed ? "5 4" : "", "marker-end": `url(#${dashed ? "arrowd" : "arrow"})`}));
+      svg.append(el("text", {x: x(a) + 40, y: y + 4, fill: "#ffd47b", "font-size": 11}, m.label || ""));
+      return;
+    }
+    const dir = b > a ? 1 : -1;
+    svg.append(el("line", {x1: x(a), y1: y, x2: x(b) - dir * 4, y2: y, stroke: color, "stroke-width": 1.6, "stroke-dasharray": dashed ? "5 4" : "", "marker-end": `url(#${dashed ? "arrowd" : "arrow"})`}));
+    edgeLabel(svg, (x(a) + x(b)) / 2, y - 12, m.label);
+  });
+  return svg;
+}
+function renderDiagram(d) {
+  if (!d) return null;
+  try { return d.type === "sequence" ? renderSequence(d) : renderFlow(d); } catch (e) { return null; }
+}
+function renderExplanation(ev) {
+  const ex = ev.explanation;
+  const box = $("#explain");
+  box.hidden = !ex;
+  if (!ex) return;
+  const struggling = ev.score < 5;
+  box.open = struggling;
+  $("#explainsum").textContent = struggling ? "Let's break it down: a picture and a step-by-step walkthrough" : "See the visual explanation";
+  const holder = $("#gdiagram"); holder.replaceChildren();
+  const svg = renderDiagram(ex.diagram);
+  holder.hidden = !svg;
+  if (svg) holder.append(svg);
+  const legend = $("#glegend"); legend.replaceChildren();
+  const kinds = new Set(ex.diagram ? (ex.diagram.nodes || ex.diagram.actors || []).map(n => n.kind) : []);
+  for (const k of kinds) {
+    const info = KIND[k]; if (!info) continue;
+    const span = document.createElement("span"); const sw = document.createElement("i");
+    sw.style.borderColor = info.stroke; sw.style.background = info.fill;
+    span.append(sw, document.createTextNode(info.name)); legend.append(span);
+  }
+  if (ex.diagram && ex.diagram.type === "flow" && (ex.diagram.edges || []).some(e => e.style === "dashed")) {
+    const span = document.createElement("span"); span.textContent = "dashed red = cancel, failure or the path to avoid"; legend.append(span);
+  }
+  $("#gcaption").textContent = ex.diagram && ex.diagram.caption ? ex.diagram.caption : "";
+  setList($("#gsteps"), ex.steps, "");
+  const tip = $("#gtip");
+  tip.hidden = !ev.tip;
+  tip.replaceChildren();
+  if (ev.tip) { const b = document.createElement("strong"); b.textContent = "Coach's note: "; tip.append(b, document.createTextNode(ev.tip)); }
+}
+
 async function submit(skip) {
-  const answer = skip ? "" : $("#answer").value.trim();
+  const answer = skip ? "I don't know" : $("#answer").value.trim();
   if (!skip && answer.length < 3) { $("#playerror").textContent = "Type an answer first, or skip the question."; return; }
   $("#submit").disabled = true; $("#skip").disabled = true; $("#answer").disabled = true;
   $("#grading").hidden = false; $("#playerror").textContent = "";
@@ -286,8 +471,9 @@ $("#start").addEventListener("click", async () => {
   $("#start").disabled = true; $("#setuperror").textContent = "";
   try {
     const topics = [...document.querySelectorAll("#topics input:checked")].map(c => c.value);
+    const levels = [...document.querySelectorAll("#levels input:checked")].map(c => c.value);
     const v = await api("/api/interview/sessions", {method: "POST", body: JSON.stringify({
-      player: $("#player").value, topics, count: Number($("#count").value)})});
+      player: $("#player").value, topics, levels, count: Number($("#count").value)})});
     localStorage.setItem(KEY, v.id);
     render(v);
   } catch (e) {

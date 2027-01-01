@@ -1,0 +1,1298 @@
+{
+  "topic": {
+    "id": "interfaces",
+    "name": "Methods and interfaces",
+    "reference": ".agents/skills/golang-pro/references/interfaces.md"
+  },
+  "questions": [
+    {
+      "id": "iface-accept",
+      "level": "mid",
+      "prompt": "What does 'accept interfaces, return structs' mean, and why is it idiomatic Go?",
+      "keyPoints": [
+        {
+          "point": "Functions take small interfaces describing only the behavior they need",
+          "weight": 3,
+          "keywords": [
+            "accept interface",
+            "parameter",
+            "small interface",
+            "only the methods",
+            "behavior"
+          ]
+        },
+        {
+          "point": "Constructors return concrete types so callers get the full API",
+          "weight": 2,
+          "keywords": [
+            "concrete",
+            "return struct",
+            "return a struct",
+            "return structs"
+          ]
+        },
+        {
+          "point": "This decouples code and makes it easy to test with fakes",
+          "weight": 2,
+          "keywords": [
+            "mock",
+            "fake",
+            "test",
+            "decoupl"
+          ]
+        },
+        {
+          "point": "Interfaces are defined by the consumer, where they are used",
+          "weight": 2,
+          "keywords": [
+            "consumer",
+            "where they are used",
+            "caller",
+            "user of"
+          ]
+        }
+      ],
+      "modelAnswer": "Functions should depend on the smallest interface that describes what they use, for example an io.Reader rather than *os.File, which keeps them flexible and easy to test with fakes. Constructors should return concrete types, so callers get the whole API and the package can add methods without breaking anyone. Because Go interfaces are satisfied implicitly, the consumer defines the interface next to the code that needs it instead of the producer exporting a big one up front.",
+      "followUp": "When is it fine to return an interface?",
+      "explanation": {
+        "steps": [
+          "A function should ask for the smallest behavior it needs, for example io.Reader instead of *os.File.",
+          "Constructors return concrete structs, so callers see every method and you can add methods freely.",
+          "Because satisfaction is implicit, the consumer declares the interface right where it is used.",
+          "Tests can then pass a tiny fake that implements only those methods."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "svc",
+              "label": "ReportService",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "i",
+              "label": "type Store interface{ Save() }",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "pg",
+              "label": "*PostgresStore",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "fk",
+              "label": "fakeStore (tests)",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "svc",
+              "to": "i",
+              "label": "depends on"
+            },
+            {
+              "from": "pg",
+              "to": "i",
+              "label": "satisfies"
+            },
+            {
+              "from": "fk",
+              "to": "i",
+              "label": "satisfies"
+            }
+          ],
+          "caption": "The consumer owns a small interface; real and fake stores both satisfy it."
+        }
+      }
+    },
+    {
+      "id": "iface-satisfy",
+      "level": "mid",
+      "prompt": "How are interfaces satisfied in Go, and how do you check at compile time that a type implements one?",
+      "keyPoints": [
+        {
+          "point": "Satisfaction is implicit: a type implements an interface by having its methods",
+          "weight": 3,
+          "keywords": [
+            "implicit",
+            "no implements",
+            "method set",
+            "has the methods",
+            "duck"
+          ]
+        },
+        {
+          "point": "Use a compile-time assertion such as var _ Iface = (*T)(nil)",
+          "weight": 3,
+          "keywords": [
+            "var _",
+            "(*t)(nil)",
+            "compile-time",
+            "compile time"
+          ]
+        },
+        {
+          "point": "Pointer receivers mean only *T, not T, satisfies the interface",
+          "weight": 2,
+          "keywords": [
+            "pointer receiver",
+            "value receiver",
+            "method set",
+            "*t"
+          ]
+        }
+      ],
+      "modelAnswer": "Go interfaces are satisfied implicitly: any type whose method set contains all the interface's methods implements it, with no implements keyword. To catch mistakes at compile time, add `var _ io.Writer = (*MyWriter)(nil)` next to the type. Watch the method set: if the methods have pointer receivers, only *MyWriter satisfies the interface, so passing a MyWriter value fails to compile.",
+      "followUp": "Why does a value of type T sometimes not satisfy an interface that *T does?",
+      "explanation": {
+        "steps": [
+          "Go has no implements keyword: a type satisfies an interface when its method set has every method.",
+          "The method set of T has value-receiver methods; *T has both value and pointer-receiver methods.",
+          "So if Write has a pointer receiver, only *MyWriter is an io.Writer.",
+          "Add var _ io.Writer = (*MyWriter)(nil) so the compiler checks it for you."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "t",
+              "label": "MyWriter (value)",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "pt",
+              "label": "*MyWriter",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "i",
+              "label": "io.Writer",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "pt",
+              "to": "i",
+              "label": "has Write (pointer receiver)"
+            },
+            {
+              "from": "t",
+              "to": "i",
+              "label": "missing Write",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Pointer-receiver methods belong to *T's method set only."
+        }
+      }
+    },
+    {
+      "id": "iface-options",
+      "level": "senior",
+      "prompt": "Explain the functional options pattern. When would you use it?",
+      "keyPoints": [
+        {
+          "point": "An option is a function that modifies the config, like type Option func(*Server)",
+          "weight": 3,
+          "keywords": [
+            "func(*",
+            "option func",
+            "closure",
+            "type option"
+          ]
+        },
+        {
+          "point": "The constructor takes a variadic list of options",
+          "weight": 2,
+          "keywords": [
+            "variadic",
+            "...option",
+            "opts ..."
+          ]
+        },
+        {
+          "point": "Sensible defaults, with options only overriding what the caller needs",
+          "weight": 2,
+          "keywords": [
+            "default",
+            "optional"
+          ]
+        },
+        {
+          "point": "New options can be added later without breaking callers",
+          "weight": 2,
+          "keywords": [
+            "backward",
+            "extensib",
+            "without breaking",
+            "compatib"
+          ]
+        }
+      ],
+      "modelAnswer": "You define `type Option func(*Server)` and helpers like `WithTimeout(d time.Duration) Option` that return closures setting a field. `NewServer(addr string, opts ...Option)` starts from sensible defaults and applies each option in order. It keeps the common call short, documents each knob as a named function, and lets you add options later without breaking existing callers. I use it for libraries and clients with many optional settings; for two or three required values a plain struct or parameters is simpler.",
+      "followUp": "How would you let an option return an error?",
+      "explanation": {
+        "steps": [
+          "Define type Option func(*Server).",
+          "Each WithX helper returns a closure that sets one field.",
+          "NewServer(addr, opts ...Option) fills defaults first, then applies each option in order.",
+          "Adding a new option later doesn't change any existing call."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "call",
+              "label": "NewServer(addr, WithTimeout(5s))",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "def",
+              "label": "defaults",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "opt",
+              "label": "apply each Option",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "srv",
+              "label": "*Server",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "call",
+              "to": "def",
+              "label": ""
+            },
+            {
+              "from": "def",
+              "to": "opt",
+              "label": ""
+            },
+            {
+              "from": "opt",
+              "to": "srv",
+              "label": "configured"
+            }
+          ],
+          "caption": "Defaults first, then each option overrides what it needs."
+        }
+      }
+    },
+    {
+      "id": "iface-nil",
+      "level": "senior",
+      "prompt": "What is the nil interface gotcha in Go, and how do you avoid it?",
+      "keyPoints": [
+        {
+          "point": "An interface value holds a dynamic type and a value",
+          "weight": 3,
+          "keywords": [
+            "type and value",
+            "dynamic type",
+            "two words",
+            "type and a value",
+            "(type, value)"
+          ]
+        },
+        {
+          "point": "A typed nil pointer stored in an interface is not equal to nil",
+          "weight": 3,
+          "keywords": [
+            "typed nil",
+            "not nil",
+            "!= nil",
+            "non-nil"
+          ]
+        },
+        {
+          "point": "Return a literal nil for error results instead of a nil concrete pointer",
+          "weight": 2,
+          "keywords": [
+            "return nil",
+            "explicit nil",
+            "error interface"
+          ]
+        }
+      ],
+      "modelAnswer": "An interface value is a pair of dynamic type and value, and it is only nil when both are nil. If a function returns a nil *MyError as an error, the interface holds (type=*MyError, value=nil), so `err != nil` is true and callers think it failed. Avoid it by returning a literal `nil` for the error result and by keeping the concrete pointer in a local variable until you know it is non-nil.",
+      "followUp": "How would you write a test that catches this?",
+      "explanation": {
+        "steps": [
+          "An interface value is a pair: (dynamic type, value).",
+          "It equals nil only when both halves are nil.",
+          "Returning a nil *MyError as error gives (type=*MyError, value=nil), which is not nil.",
+          "Return a literal nil for the error, and only wrap the pointer once you know it's non-nil."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "var p *MyError = nil",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "var err error = p",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "err != nil  → true!",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "d",
+              "label": "return nil",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "e",
+              "label": "err == nil",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "b",
+              "label": "stores type *MyError"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "d",
+              "to": "e",
+              "label": "both halves nil"
+            }
+          ],
+          "caption": "A typed nil pointer inside an interface makes the interface non-nil."
+        }
+      }
+    },
+    {
+      "id": "iface-assert",
+      "level": "mid",
+      "prompt": "Type assertion vs type switch: when do you use each, and how do you use them safely?",
+      "keyPoints": [
+        {
+          "point": "Use the comma-ok form v, ok := x.(T) to avoid a panic",
+          "weight": 3,
+          "keywords": [
+            "comma ok",
+            "comma-ok",
+            ", ok",
+            "ok :="
+          ]
+        },
+        {
+          "point": "A single-value assertion panics when the type is wrong",
+          "weight": 2,
+          "keywords": [
+            "panic"
+          ]
+        },
+        {
+          "point": "A type switch handles several possible types cleanly",
+          "weight": 2,
+          "keywords": [
+            ".(type)",
+            "type switch"
+          ]
+        },
+        {
+          "point": "For errors prefer errors.As over asserting directly",
+          "weight": 2,
+          "keywords": [
+            "errors.as"
+          ]
+        }
+      ],
+      "modelAnswer": "A type assertion `v := x.(T)` extracts a concrete type but panics if x holds something else, so in normal code I use the comma-ok form `v, ok := x.(T)`. When there are several possibilities, a type switch `switch v := x.(type)` is clearer and gives v the right type in each case. For errors I use errors.As, which also unwraps wrapped errors, instead of asserting on the error value directly.",
+      "followUp": "How would you check whether a value implements an optional interface, like io.WriterTo?",
+      "explanation": {
+        "steps": [
+          "x.(T) asks the interface for its concrete type T.",
+          "The one-value form panics if the type is different; the comma-ok form returns ok=false instead.",
+          "A type switch tests several types in one place and gives each case a correctly typed variable.",
+          "For errors, use errors.As, which also looks through wrapped errors."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "x",
+              "label": "x any",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "ok",
+              "label": "v, ok := x.(string)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "sw",
+              "label": "switch v := x.(type)",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "s",
+              "label": "case string",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "n",
+              "label": "case int",
+              "kind": "data",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "x",
+              "to": "ok",
+              "label": "safe check"
+            },
+            {
+              "from": "x",
+              "to": "sw",
+              "label": ""
+            },
+            {
+              "from": "sw",
+              "to": "s",
+              "label": ""
+            },
+            {
+              "from": "sw",
+              "to": "n",
+              "label": ""
+            }
+          ],
+          "caption": "Comma-ok for one type, a type switch for several."
+        }
+      }
+    },
+    {
+      "id": "iface-empty-any",
+      "level": "junior",
+      "prompt": "What is the empty interface (any), and what are the costs of using it everywhere?",
+      "keyPoints": [
+        {
+          "point": "any (interface{}) is satisfied by every type because it has no methods",
+          "weight": 3,
+          "keywords": [
+            "no methods",
+            "every type",
+            "any type",
+            "interface{}"
+          ]
+        },
+        {
+          "point": "You lose compile-time type safety and need type assertions or switches",
+          "weight": 3,
+          "keywords": [
+            "type safety",
+            "assertion",
+            "type switch",
+            "runtime"
+          ]
+        },
+        {
+          "point": "Values are boxed, which can allocate",
+          "weight": 2,
+          "keywords": [
+            "box",
+            "allocat",
+            "heap"
+          ]
+        },
+        {
+          "point": "Prefer concrete types, small interfaces or generics",
+          "weight": 2,
+          "keywords": [
+            "generics",
+            "concrete",
+            "small interface"
+          ]
+        }
+      ],
+      "modelAnswer": "any, the alias for interface{}, has no methods, so every type satisfies it. It's useful at true boundaries like JSON decoding or fmt.Println, but using it everywhere throws away compile-time type safety: the compiler can't check what you store, so you need type assertions or type switches and find mistakes at runtime. Storing a value in an interface can also box it on the heap, which allocates. Prefer concrete types, small behavior interfaces, or generics when the same code should work for several types.",
+      "followUp": "When did generics remove the need for any in your code?",
+      "explanation": {
+        "steps": [
+          "any accepts every value because it demands no methods.",
+          "Getting the value back out needs an assertion, checked only at runtime.",
+          "Putting non-pointer values into an interface may allocate.",
+          "Use generics or a real interface to keep the compiler helping you."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "v",
+              "label": "int, string, User",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "any",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "as",
+              "label": "x.(User) at runtime",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "g",
+              "label": "func F[T any](v T)",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "v",
+              "to": "a",
+              "label": "boxed"
+            },
+            {
+              "from": "a",
+              "to": "as",
+              "label": "may panic",
+              "style": "dashed"
+            },
+            {
+              "from": "v",
+              "to": "g",
+              "label": "type-checked"
+            }
+          ],
+          "caption": "any defers type checking to runtime; generics keep it at compile time."
+        }
+      }
+    },
+    {
+      "id": "iface-stringer",
+      "level": "junior",
+      "prompt": "What is fmt.Stringer, and why do error and Stringer show up so often in Go code?",
+      "keyPoints": [
+        {
+          "point": "Stringer is an interface with one method: String() string",
+          "weight": 3,
+          "keywords": [
+            "string() string",
+            "one method",
+            "string method"
+          ]
+        },
+        {
+          "point": "fmt uses it automatically when printing the value",
+          "weight": 3,
+          "keywords": [
+            "fmt",
+            "print",
+            "automatically"
+          ]
+        },
+        {
+          "point": "error is the same idea: an interface with Error() string",
+          "weight": 2,
+          "keywords": [
+            "error() string",
+            "error interface"
+          ]
+        },
+        {
+          "point": "Small one-method interfaces compose well",
+          "weight": 2,
+          "keywords": [
+            "small",
+            "one-method",
+            "single method",
+            "compos"
+          ]
+        }
+      ],
+      "modelAnswer": "fmt.Stringer is a one-method interface, String() string. The fmt package checks for it automatically, so any type that implements String prints nicely with %v or Println. error is built the same way: an interface with a single Error() string method. These tiny one-method interfaces (Stringer, error, io.Reader, io.Writer) are the heart of Go's design because they're easy to implement and compose into bigger ones.",
+      "followUp": "What happens if String() calls fmt.Sprintf(\"%v\", t) on its own receiver?",
+      "explanation": {
+        "steps": [
+          "Define func (c Color) String() string.",
+          "fmt sees the method through the Stringer interface.",
+          "Println(c) prints the friendly name instead of a number.",
+          "error works the same way with Error()."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "Color(2)",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "String() → \"blue\"",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "fmt.Println(c)",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "s",
+              "label": "implements Stringer"
+            },
+            {
+              "from": "s",
+              "to": "p",
+              "label": "used automatically"
+            }
+          ],
+          "caption": "fmt calls String() when it's there."
+        }
+      }
+    },
+    {
+      "id": "iface-io-reader",
+      "level": "mid",
+      "prompt": "Explain io.Reader and io.Writer. Why are they so powerful, and how would you chain them?",
+      "keyPoints": [
+        {
+          "point": "Reader has Read(p []byte) (n int, err error); Writer has Write(p []byte)",
+          "weight": 3,
+          "keywords": [
+            "read(p []byte)",
+            "read(p",
+            "write(p",
+            "[]byte"
+          ]
+        },
+        {
+          "point": "Read returns io.EOF at the end, and may return data together with an error",
+          "weight": 2,
+          "keywords": [
+            "io.eof",
+            "eof"
+          ]
+        },
+        {
+          "point": "Anything can be a stream: files, network connections, buffers, gzip, hashes",
+          "weight": 2,
+          "keywords": [
+            "file",
+            "network",
+            "buffer",
+            "gzip",
+            "stream"
+          ]
+        },
+        {
+          "point": "Chain them with wrappers or io.Copy, io.MultiWriter, io.TeeReader",
+          "weight": 3,
+          "keywords": [
+            "io.copy",
+            "wrap",
+            "chain",
+            "multiwriter",
+            "teereader",
+            "pipe"
+          ]
+        }
+      ],
+      "modelAnswer": "io.Reader has one method, Read(p []byte) (n int, err error), which fills p and returns io.EOF at the end; callers must handle n > 0 together with an error. io.Writer has Write(p []byte). Because they're so small, files, network connections, bytes.Buffer, gzip streams, hashes and HTTP bodies all implement them, so code written against the interfaces works with any stream. You chain them by wrapping: gzip.NewReader(file), then io.Copy(dst, src), with io.TeeReader or io.MultiWriter to split a stream, all without loading everything into memory.",
+      "followUp": "How would you compute a file's SHA-256 while uploading it, reading it only once?",
+      "explanation": {
+        "steps": [
+          "A Reader hands out bytes in chunks until io.EOF.",
+          "A Writer accepts chunks.",
+          "Wrappers transform a stream: gzip, bufio, hashing.",
+          "io.Copy pumps from any Reader to any Writer with a fixed buffer."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "f",
+              "label": "os.File (Reader)",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "gz",
+              "label": "gzip.NewReader",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "tee",
+              "label": "io.TeeReader → sha256",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "copy",
+              "label": "io.Copy",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "out",
+              "label": "http body (Writer)",
+              "kind": "service",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "f",
+              "to": "gz",
+              "label": ""
+            },
+            {
+              "from": "gz",
+              "to": "tee",
+              "label": ""
+            },
+            {
+              "from": "tee",
+              "to": "copy",
+              "label": ""
+            },
+            {
+              "from": "copy",
+              "to": "out",
+              "label": ""
+            }
+          ],
+          "caption": "Small interfaces let you chain streams without buffering it all."
+        }
+      }
+    },
+    {
+      "id": "iface-segregation",
+      "level": "senior",
+      "prompt": "Your service depends on a 15-method repository interface. What's wrong with that, and how would you fix it?",
+      "keyPoints": [
+        {
+          "point": "Large interfaces couple consumers to methods they don't use and make fakes painful",
+          "weight": 3,
+          "keywords": [
+            "fake",
+            "mock",
+            "couple",
+            "don't use",
+            "painful"
+          ]
+        },
+        {
+          "point": "Split into small, role-based interfaces defined by each consumer",
+          "weight": 3,
+          "keywords": [
+            "small",
+            "split",
+            "role",
+            "consumer",
+            "segregat"
+          ]
+        },
+        {
+          "point": "The concrete repository still implements all of them implicitly",
+          "weight": 2,
+          "keywords": [
+            "implicit",
+            "concrete",
+            "still implements"
+          ]
+        },
+        {
+          "point": "Compose with embedding when a consumer really needs several roles",
+          "weight": 2,
+          "keywords": [
+            "embed",
+            "compose"
+          ]
+        }
+      ],
+      "modelAnswer": "A 15-method interface couples every consumer to methods it never calls, and every test fake has to stub all fifteen, which is painful and brittle. Apply interface segregation: each consumer declares the small, role-based interface it needs, like UserReader with just FindByID, next to its own code. The concrete Postgres repository still implements all of them implicitly, with no changes. When a consumer genuinely needs two roles, compose them by embedding, type UserStore interface { UserReader; UserWriter }.",
+      "followUp": "Where should those small interfaces live, in the repository package or the consumer package?",
+      "explanation": {
+        "steps": [
+          "Look at which methods each consumer actually calls.",
+          "Declare a tiny interface with just those, in the consumer's package.",
+          "The concrete repo satisfies them all without knowing.",
+          "Fakes in tests implement one or two methods, not fifteen."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "repo",
+              "label": "*PostgresRepo (15 methods)",
+              "kind": "store",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "UserReader{FindByID}",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "w",
+              "label": "UserWriter{Save}",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "a",
+              "label": "ProfileHandler",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "SignupService",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "repo",
+              "to": "r",
+              "label": "satisfies"
+            },
+            {
+              "from": "repo",
+              "to": "w",
+              "label": "satisfies"
+            },
+            {
+              "from": "a",
+              "to": "r",
+              "label": "needs"
+            },
+            {
+              "from": "b",
+              "to": "w",
+              "label": "needs"
+            }
+          ],
+          "caption": "Each consumer depends only on the role it uses."
+        }
+      }
+    },
+    {
+      "id": "iface-embedding-interfaces",
+      "level": "mid",
+      "prompt": "How does embedding work for interfaces (like io.ReadWriter), and how does embedding an interface in a struct help in tests?",
+      "keyPoints": [
+        {
+          "point": "An interface can embed others; its method set is the union",
+          "weight": 3,
+          "keywords": [
+            "union",
+            "embed",
+            "readwriter",
+            "combin"
+          ]
+        },
+        {
+          "point": "Embedding an interface in a struct makes the struct satisfy it with only some methods overridden",
+          "weight": 3,
+          "keywords": [
+            "override",
+            "some methods",
+            "only the methods",
+            "partial"
+          ]
+        },
+        {
+          "point": "Calling a method you didn't override panics with a nil interface",
+          "weight": 2,
+          "keywords": [
+            "nil",
+            "panic"
+          ]
+        },
+        {
+          "point": "Useful for test fakes of large interfaces",
+          "weight": 2,
+          "keywords": [
+            "fake",
+            "test",
+            "mock"
+          ]
+        }
+      ],
+      "modelAnswer": "An interface can embed other interfaces, and its method set is the union: io.ReadWriter is Reader plus Writer. Embedding an interface inside a struct is a handy testing trick: type fakeStore struct { Store } satisfies Store immediately, and you override only the methods the test needs. Calling any method you didn't override forwards to the embedded interface, which is nil, so it panics, loudly telling you the test touched something unexpected.",
+      "followUp": "What's the risk of this trick when the interface gains a new method?",
+      "explanation": {
+        "steps": [
+          "type ReadWriter interface { Reader; Writer } merges method sets.",
+          "type fake struct { Store } embeds the interface in a struct.",
+          "Define only the method you need on fake.",
+          "Other methods hit the nil embedded value and panic."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "rw",
+              "label": "io.ReadWriter",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "io.Reader",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "w",
+              "label": "io.Writer",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "fk",
+              "label": "fakeStore{ Store }",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "ov",
+              "label": "overrides Get only",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "r",
+              "to": "rw",
+              "label": "embedded"
+            },
+            {
+              "from": "w",
+              "to": "rw",
+              "label": "embedded"
+            },
+            {
+              "from": "fk",
+              "to": "ov",
+              "label": ""
+            },
+            {
+              "from": "fk",
+              "to": "rw",
+              "label": "",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Interface embedding unions method sets; struct embedding of an interface gives partial fakes."
+        }
+      }
+    },
+    {
+      "id": "iface-errors-as-interface",
+      "level": "mid",
+      "prompt": "How do you design custom error types in Go, and when should a function return a concrete error type?",
+      "keyPoints": [
+        {
+          "point": "Define a struct with an Error() string method, holding useful fields",
+          "weight": 3,
+          "keywords": [
+            "error() string",
+            "struct",
+            "fields"
+          ]
+        },
+        {
+          "point": "Callers extract it with errors.As",
+          "weight": 3,
+          "keywords": [
+            "errors.as"
+          ]
+        },
+        {
+          "point": "Functions should return the error interface, not a concrete type, to avoid the typed-nil trap",
+          "weight": 3,
+          "keywords": [
+            "error interface",
+            "typed nil",
+            "return error",
+            "not a concrete"
+          ]
+        },
+        {
+          "point": "Implement Unwrap to expose a cause",
+          "weight": 1,
+          "keywords": [
+            "unwrap"
+          ]
+        }
+      ],
+      "modelAnswer": "A custom error is a struct with an Error() string method and fields the caller can use, like type NotFoundError struct { Resource string; ID int }. Callers pull it out with errors.As(err, &nf), which works through wrapping. Functions should still declare the error interface as their return type, not *NotFoundError, because returning a nil concrete pointer as error creates the typed-nil trap. Add an Unwrap method if the error wraps a cause.",
+      "followUp": "When is a sentinel error like io.EOF a better fit than a custom type?",
+      "explanation": {
+        "steps": [
+          "type NotFoundError struct{ ID int } with Error().",
+          "Return it as error, wrapped with context if needed.",
+          "Caller: var nf *NotFoundError; errors.As(err, &nf).",
+          "Read nf.ID to build the response."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "e",
+              "label": "&NotFoundError{ID: 7}",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "fmt.Errorf(\"get: %w\")",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "as",
+              "label": "errors.As(err, &nf)",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "404 with nf.ID",
+              "kind": "service",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "e",
+              "to": "w",
+              "label": "return as error"
+            },
+            {
+              "from": "w",
+              "to": "as",
+              "label": ""
+            },
+            {
+              "from": "as",
+              "to": "h",
+              "label": ""
+            }
+          ],
+          "caption": "Custom error types carry data; errors.As finds them."
+        }
+      }
+    },
+    {
+      "id": "iface-method-values",
+      "level": "mid",
+      "prompt": "What are method values and method expressions in Go? Give a practical use.",
+      "keyPoints": [
+        {
+          "point": "A method value t.Method binds the receiver and gives a func",
+          "weight": 3,
+          "keywords": [
+            "bind",
+            "bound",
+            "method value",
+            "receiver"
+          ]
+        },
+        {
+          "point": "A method expression T.Method takes the receiver as the first argument",
+          "weight": 3,
+          "keywords": [
+            "method expression",
+            "first argument",
+            "first parameter"
+          ]
+        },
+        {
+          "point": "Practical: pass s.handle to http.HandleFunc or a callback",
+          "weight": 2,
+          "keywords": [
+            "handlefunc",
+            "callback",
+            "pass"
+          ]
+        },
+        {
+          "point": "A method value copies a value receiver at the time it is evaluated",
+          "weight": 2,
+          "keywords": [
+            "copies",
+            "copy",
+            "evaluated"
+          ]
+        }
+      ],
+      "modelAnswer": "A method value like s.handle binds the receiver s and produces an ordinary func, so you can pass it to http.HandleFunc or any callback. A method expression like (*Server).handle is a func that takes the receiver as its first argument, handy for tables of operations. One subtlety: for a value receiver, the method value copies the receiver when it's evaluated, so later changes to s aren't seen.",
+      "followUp": "How would you build a dispatch table keyed by command name with method expressions?",
+      "explanation": {
+        "steps": [
+          "s.handle is a func with s already bound.",
+          "(*Server).handle is a func(*Server, ...).",
+          "Pass s.handle wherever a plain func is expected.",
+          "Value receivers are copied when the method value is created."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "s",
+              "label": "srv *Server",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "mv",
+              "label": "srv.handle (method value)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "me",
+              "label": "(*Server).handle (method expr)",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "hf",
+              "label": "http.HandleFunc(\"/\", srv.handle)",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "call",
+              "label": "f(srv, w, r)",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "s",
+              "to": "mv",
+              "label": "bound"
+            },
+            {
+              "from": "mv",
+              "to": "hf",
+              "label": ""
+            },
+            {
+              "from": "me",
+              "to": "call",
+              "label": "receiver as arg"
+            }
+          ],
+          "caption": "Method values bind the receiver; method expressions take it as an argument."
+        }
+      }
+    }
+  ]
+}

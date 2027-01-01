@@ -17,14 +17,16 @@ type StatusChecker interface {
 
 // Server exposes the interview game over HTTP.
 type Server struct {
+	Bank      *Bank
 	Store     *Store
 	Evaluator Evaluator
 	Shuffle   func([]Question)
 }
 
 // NewServer returns a server with a random question order.
-func NewServer(store *Store, ev Evaluator) *Server {
+func NewServer(bank *Bank, store *Store, ev Evaluator) *Server {
 	return &Server{
+		Bank:      bank,
 		Store:     store,
 		Evaluator: ev,
 		Shuffle: func(qs []Question) {
@@ -47,10 +49,10 @@ type topicInfo struct {
 }
 
 func (s *Server) config(w http.ResponseWriter, r *http.Request) {
-	topics := make([]topicInfo, 0, len(Topics))
-	for _, t := range Topics {
+	topics := make([]topicInfo, 0, len(s.Bank.Topics))
+	for _, t := range s.Bank.Topics {
 		n := 0
-		for _, q := range Bank {
+		for _, q := range s.Bank.Questions {
 			if q.Topic == t.ID {
 				n++
 			}
@@ -64,12 +66,13 @@ func (s *Server) config(w http.ResponseWriter, r *http.Request) {
 		available, detail := sc.Status(ctx)
 		ev["available"], ev["detail"] = available, detail
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"topics": topics, "evaluator": ev, "questions": len(Bank)})
+	writeJSON(w, http.StatusOK, map[string]any{"topics": topics, "evaluator": ev, "questions": len(s.Bank.Questions), "levels": validLevels})
 }
 
 type startRequest struct {
 	Player string   `json:"player"`
 	Topics []string `json:"topics"`
+	Levels []string `json:"levels"`
 	Count  int      `json:"count"`
 }
 
@@ -81,7 +84,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	if req.Count <= 0 {
 		req.Count = 5
 	}
-	req.Count = min(req.Count, 15)
+	req.Count = min(req.Count, 25)
 	player := strings.TrimSpace(req.Player)
 	if len([]rune(player)) > 40 {
 		player = string([]rune(player)[:40])
@@ -89,12 +92,12 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 	if player == "" {
 		player = "Candidate"
 	}
-	qs, err := Pick(req.Topics, req.Count, s.Shuffle)
+	qs, err := s.Bank.Pick(req.Topics, req.Levels, req.Count, s.Shuffle)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	sess, err := s.Store.Create(player, qs)
+	sess, err := s.Store.Create(s.Bank, player, qs)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return

@@ -18,6 +18,16 @@ type Evaluation struct {
 	FollowUp    string   `json:"followUp"`
 	GradedBy    string   `json:"gradedBy"`
 	Note        string   `json:"note,omitempty"`
+	// Tip is the local model's short coaching note for this answer.
+	Tip string `json:"tip,omitempty"`
+	// Explanation is the step-by-step walkthrough with a diagram. The page
+	// opens it automatically when the score is low or the player skipped.
+	Explanation *Explanation `json:"explanation,omitempty"`
+}
+
+func explanationOf(q Question) *Explanation {
+	e := q.Explanation
+	return &e
 }
 
 // MaxScore is the top score for a single answer.
@@ -43,7 +53,7 @@ func (RubricEvaluator) Name() string { return "rubric" }
 func (RubricEvaluator) Evaluate(_ context.Context, q Question, answer string) (Evaluation, error) {
 	text := strings.ToLower(answer)
 	var hit, total int
-	ev := Evaluation{MaxScore: MaxScore, ModelAnswer: q.ModelAnswer, FollowUp: q.FollowUp, GradedBy: "rubric"}
+	ev := Evaluation{MaxScore: MaxScore, ModelAnswer: q.ModelAnswer, FollowUp: q.FollowUp, GradedBy: "rubric", Explanation: explanationOf(q)}
 	for _, p := range q.KeyPoints {
 		total += p.Weight
 		if coversPoint(text, p) {

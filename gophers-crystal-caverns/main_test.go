@@ -10,6 +10,10 @@ import (
 )
 
 func TestHandler(t *testing.T) {
+	bank, err := interview.DefaultBank()
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name       string
 		path       string
@@ -27,7 +31,7 @@ func TestHandler(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
 			res := httptest.NewRecorder()
-			newHandler(interview.RubricEvaluator{}).ServeHTTP(res, req)
+			newHandler(bank, interview.RubricEvaluator{}).ServeHTTP(res, req)
 
 			if res.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d", res.Code, tt.wantStatus)
