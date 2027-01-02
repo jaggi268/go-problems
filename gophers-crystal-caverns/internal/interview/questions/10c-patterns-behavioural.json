@@ -2139,7 +2139,7 @@
           ]
         },
         {
-          "point": "Keep the set of types closed and run an exhaustiveness linter, such as go-check-sumtype, or a test over all types",
+          "point": "Catch it before release: a test that sends every type through each switch, or a linter like go-check-sumtype on a closed set of types, set so that a default case doesn't count as complete",
           "weight": 1,
           "keywords": [
             "linter",
@@ -2149,11 +2149,14 @@
             "test that",
             "a test over",
             "unexported method",
-            "table of all"
+            "table of all",
+            "a test sends",
+            "table test",
+            "unit test"
           ]
         }
       ],
-      "modelAnswer": "A type switch in Go isn't checked for completeness, so a missing case is no error. This is where the classic visitor is worth its extra code. The interface has one method per type, and when I add a method, every implementation stops compiling until it handles the new event:\n```go\ntype Visitor interface {\n\tUserCreated(UserCreated) error\n\tOrderPaid(OrderPaid) error\n\t// A new event adds a method here, and every Visitor must follow.\n}\n\ntype Event interface{ Accept(v Visitor) error }\n\ntype UserCreated struct{ ID int }\ntype OrderPaid struct{ ID, Amount int }\n\nfunc (e UserCreated) Accept(v Visitor) error { return v.UserCreated(e) }\nfunc (e OrderPaid) Accept(v Visitor) error   { return v.OrderPaid(e) }\n\n// Revenue is one of the five operations.\ntype Revenue struct{ Total int }\n\nfunc (r *Revenue) UserCreated(UserCreated) error { return nil } // ignored on purpose\nfunc (r *Revenue) OrderPaid(e OrderPaid) error {\n\tr.Total += e.Amount\n\treturn nil\n}\n\nfunc Replay(events []Event, v Visitor) error {\n\tfor _, e := range events {\n\t\tif err := e.Accept(v); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n```\nIgnoring an event is now a visible decision: an empty method. To keep that, I don't offer a base type with empty methods to embed, because that would hide missing ones again. If I stay with type switches, which is often fine for one or two of them, each gets a default case that returns an error like unknown event type %T. In addition, a linter such as go-check-sumtype can check switches over a closed interface, and a test can send one value of every event type through each switch.",
+      "modelAnswer": "A type switch in Go isn't checked for completeness, so a missing case is no error. This is where the classic visitor is worth its extra code. The interface has one method per type, and when I add a method, every implementation stops compiling until it handles the new event:\n```go\ntype Visitor interface {\n\tUserCreated(UserCreated) error\n\tOrderPaid(OrderPaid) error\n\t// A new event adds a method here, and every Visitor must follow.\n}\n\ntype Event interface{ Accept(v Visitor) error }\n\ntype UserCreated struct{ ID int }\ntype OrderPaid struct{ ID, Amount int }\n\nfunc (e UserCreated) Accept(v Visitor) error { return v.UserCreated(e) }\nfunc (e OrderPaid) Accept(v Visitor) error   { return v.OrderPaid(e) }\n\n// Revenue is one of the five operations.\ntype Revenue struct{ Total int }\n\nfunc (r *Revenue) UserCreated(UserCreated) error { return nil } // ignored on purpose\nfunc (r *Revenue) OrderPaid(e OrderPaid) error {\n\tr.Total += e.Amount\n\treturn nil\n}\n\nfunc Replay(events []Event, v Visitor) error {\n\tfor _, e := range events {\n\t\tif err := e.Accept(v); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n```\nIgnoring an event is now a visible decision: an empty method. To keep that, I don't offer a base type with empty methods to embed, because that would hide missing ones again. If I stay with type switches, which is often fine for one or two of them, each gets a default case that returns an error like unknown event type %T. That makes a forgotten case loud, but only when the event arrives. To find it earlier, a test sends one value of every event type through each switch. It takes the types from the same list that decodes the events, so a new one can't be left out. A linter such as go-check-sumtype can check switches over a closed interface too, but by default it accepts any switch that has a default case, so the two cancel each other out. I run it with -default-signifies-exhaustive=false.",
       "followUp": "The events come from Kafka, and a newer service may send a type that you don't know yet. Should that be an error?",
       "explanation": {
         "steps": [
