@@ -1,0 +1,1763 @@
+{
+  "topic": {
+    "id": "patterns-structural",
+    "name": "Design patterns: structural",
+    "reference": ".agents/skills/golang-pro/references/interfaces.md"
+  },
+  "questions": [
+    {
+      "id": "pat-middleware",
+      "level": "mid",
+      "prompt": "Explain HTTP middleware in Go as the decorator pattern. Write the signature and an example.",
+      "keyPoints": [
+        {
+          "point": "Middleware is func(http.Handler) http.Handler that wraps the next handler",
+          "weight": 3,
+          "keywords": [
+            "func(http.handler) http.handler",
+            "wraps",
+            "next"
+          ]
+        },
+        {
+          "point": "It runs code before and/or after calling next.ServeHTTP",
+          "weight": 3,
+          "keywords": [
+            "before",
+            "after",
+            "next.servehttp"
+          ]
+        },
+        {
+          "point": "Middlewares chain, and order matters",
+          "weight": 2,
+          "keywords": [
+            "chain",
+            "order"
+          ]
+        },
+        {
+          "point": "Examples: logging, auth, recovery, timeouts",
+          "weight": 2,
+          "keywords": [
+            "logging",
+            "auth",
+            "recover",
+            "timeout"
+          ]
+        }
+      ],
+      "modelAnswer": "Middleware is a decorator: func(next http.Handler) http.Handler returns a new handler that wraps next. Inside, it runs code before calling next.ServeHTTP(w, r), like checking auth or starting a timer, and after, like logging the status and duration. Middlewares chain, Logging(Auth(Recover(mux))), and order matters: recovery should be outermost so it catches panics from everything inside, and auth should run before the handler. Typical uses are logging, authentication, panic recovery, timeouts and metrics.",
+      "followUp": "How do you capture the status code a handler wrote, for logging?",
+      "explanation": {
+        "steps": [
+          "Request enters the outermost middleware.",
+          "Each does its 'before' work and calls next.",
+          "The handler runs at the center.",
+          "On the way out each middleware does its 'after' work."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "req",
+              "label": "request",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "rec",
+              "label": "Recover",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "log",
+              "label": "Logging",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "auth",
+              "label": "Auth",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "handler",
+              "kind": "func",
+              "col": 4,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "req",
+              "to": "rec",
+              "label": ""
+            },
+            {
+              "from": "rec",
+              "to": "log",
+              "label": "next"
+            },
+            {
+              "from": "log",
+              "to": "auth",
+              "label": "next"
+            },
+            {
+              "from": "auth",
+              "to": "h",
+              "label": "next"
+            }
+          ],
+          "caption": "Each middleware wraps the next, like layers of an onion."
+        }
+      }
+    },
+    {
+      "id": "pat-decorator-interface",
+      "level": "senior",
+      "prompt": "Apply the decorator pattern to a non-HTTP interface: add caching and metrics to a UserStore without changing its implementation.",
+      "keyPoints": [
+        {
+          "point": "Create a wrapper struct that holds the inner UserStore and implements the same interface",
+          "weight": 3,
+          "keywords": [
+            "wrapper",
+            "same interface",
+            "inner",
+            "holds"
+          ]
+        },
+        {
+          "point": "The caching decorator checks a cache before delegating",
+          "weight": 3,
+          "keywords": [
+            "cache",
+            "delegat",
+            "before"
+          ]
+        },
+        {
+          "point": "Decorators stack: metrics(cache(postgres))",
+          "weight": 2,
+          "keywords": [
+            "stack",
+            "compose",
+            "chain"
+          ]
+        },
+        {
+          "point": "Callers depend only on the interface, so nothing else changes",
+          "weight": 2,
+          "keywords": [
+            "interface",
+            "callers",
+            "nothing else"
+          ]
+        }
+      ],
+      "modelAnswer": "Define a wrapper, type cachedStore struct { inner UserStore; cache *lru.Cache }, that implements the same UserStore interface. Its Get checks the cache first and delegates to inner.Get on a miss, storing the result. A metricsStore does the same but times each call. Because they share the interface, they stack, NewMetricsStore(NewCachedStore(pgStore)), and callers, which depend only on UserStore, don't change at all. Remember cache invalidation on writes.",
+      "followUp": "What goes wrong if the caching decorator doesn't invalidate on Save?",
+      "explanation": {
+        "steps": [
+          "Start with pgStore implementing UserStore.",
+          "cachedStore wraps it: Get checks cache, else delegates.",
+          "metricsStore wraps that: times every call.",
+          "Callers still see a UserStore."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "caller",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "metricsStore",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "ca",
+              "label": "cachedStore",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "pg",
+              "label": "pgStore",
+              "kind": "store",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "m",
+              "label": "UserStore"
+            },
+            {
+              "from": "m",
+              "to": "ca",
+              "label": "delegates"
+            },
+            {
+              "from": "ca",
+              "to": "pg",
+              "label": "on cache miss"
+            }
+          ],
+          "caption": "Decorators share the interface and stack."
+        }
+      }
+    },
+    {
+      "id": "pat-adapter",
+      "level": "mid",
+      "prompt": "What is the adapter pattern, and how does http.HandlerFunc use it?",
+      "keyPoints": [
+        {
+          "point": "An adapter makes one type satisfy an interface it doesn't natively implement",
+          "weight": 3,
+          "keywords": [
+            "satisfy",
+            "interface",
+            "doesn't implement",
+            "convert"
+          ]
+        },
+        {
+          "point": "http.HandlerFunc is a function type with a ServeHTTP method that calls itself",
+          "weight": 3,
+          "keywords": [
+            "handlerfunc",
+            "function type",
+            "servehttp"
+          ]
+        },
+        {
+          "point": "So an ordinary function can be used as an http.Handler",
+          "weight": 2,
+          "keywords": [
+            "ordinary function",
+            "plain function",
+            "as a handler"
+          ]
+        },
+        {
+          "point": "Adapters also wrap third-party clients behind your own interface",
+          "weight": 2,
+          "keywords": [
+            "third-party",
+            "wrap",
+            "own interface",
+            "vendor"
+          ]
+        }
+      ],
+      "modelAnswer": "An adapter lets a type work where an interface it doesn't implement is expected. http.HandlerFunc is the classic example: type HandlerFunc func(ResponseWriter, *Request) with a method func (f HandlerFunc) ServeHTTP(w, r) { f(w, r) }. Converting a plain function, http.HandlerFunc(hello), gives it a ServeHTTP method, so it satisfies http.Handler. You also write adapters to wrap a third-party SDK behind your own small interface, so the rest of your code and tests don't depend on the vendor.",
+      "followUp": "How would you adapt an SMS vendor's SDK so you can switch vendors later?",
+      "explanation": {
+        "steps": [
+          "hello is a plain func(w, r).",
+          "http.HandlerFunc(hello) converts it to a named function type.",
+          "That type has ServeHTTP, which just calls the function.",
+          "Now it's an http.Handler."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "fn",
+              "label": "func hello(w, r)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "hf",
+              "label": "http.HandlerFunc(hello)",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "http.Handler (ServeHTTP)",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "fn",
+              "to": "hf",
+              "label": "convert"
+            },
+            {
+              "from": "hf",
+              "to": "h",
+              "label": "satisfies"
+            }
+          ],
+          "caption": "A function type with a method adapts plain functions to an interface."
+        }
+      }
+    },
+    {
+      "id": "pat-adapter-vendor",
+      "level": "senior",
+      "prompt": "Your code calls the AWS S3 SDK directly in 40 places. How would you use an adapter to make it testable and portable?",
+      "keyPoints": [
+        {
+          "point": "Define a small BlobStore interface with only the operations you use",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "blobstore",
+            "only the operations",
+            "small"
+          ]
+        },
+        {
+          "point": "Write an S3 adapter implementing it by calling the SDK",
+          "weight": 3,
+          "keywords": [
+            "adapter",
+            "implements",
+            "calls the sdk"
+          ]
+        },
+        {
+          "point": "Tests use an in-memory fake",
+          "weight": 2,
+          "keywords": [
+            "fake",
+            "in-memory",
+            "test"
+          ]
+        },
+        {
+          "point": "Switching to GCS or local disk needs only a new adapter",
+          "weight": 2,
+          "keywords": [
+            "gcs",
+            "local",
+            "new adapter",
+            "switch"
+          ]
+        }
+      ],
+      "modelAnswer": "Define the interface your code actually needs, type BlobStore interface { Put(ctx, key string, r io.Reader) error; Get(ctx, key string) (io.ReadCloser, error) }, in your own package. Write one s3Store adapter that implements it by calling the S3 SDK, translating errors like NoSuchKey into your own ErrNotFound. Replace the 40 direct calls with the interface. Tests use an in-memory fake, and moving to GCS or local disk means writing another adapter, with no changes elsewhere.",
+      "followUp": "How do you keep vendor-specific errors from leaking through the adapter?",
+      "explanation": {
+        "steps": [
+          "List the S3 operations you really use.",
+          "Put them in your BlobStore interface.",
+          "s3Store implements it with the SDK.",
+          "Code and tests depend on BlobStore only."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "app",
+              "label": "your code (40 call sites)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "bs",
+              "label": "BlobStore interface",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "s3Store adapter → AWS SDK",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "mem",
+              "label": "memStore (tests)",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "app",
+              "to": "bs",
+              "label": ""
+            },
+            {
+              "from": "s3",
+              "to": "bs",
+              "label": "implements"
+            },
+            {
+              "from": "mem",
+              "to": "bs",
+              "label": "implements"
+            }
+          ],
+          "caption": "One adapter isolates the vendor SDK."
+        }
+      }
+    },
+    {
+      "id": "pat-proxy",
+      "level": "mid",
+      "prompt": "What is the proxy pattern, how is it different from a decorator, and where do you meet it in Go?",
+      "keyPoints": [
+        {
+          "point": "A proxy has the same interface as the real object and stands in front of it",
+          "weight": 3,
+          "keywords": [
+            "same interface",
+            "stands in front",
+            "in front of",
+            "stand-in",
+            "placeholder"
+          ]
+        },
+        {
+          "point": "It controls access: permission checks, lazy creation, caching, or a remote call",
+          "weight": 3,
+          "keywords": [
+            "controls access",
+            "control access",
+            "access control",
+            "permission",
+            "lazy",
+            "remote",
+            "caching"
+          ]
+        },
+        {
+          "point": "A decorator adds behaviour to every call; a proxy decides whether and how the real object is reached",
+          "weight": 2,
+          "keywords": [
+            "decides whether",
+            "adds behaviour",
+            "adds behavior",
+            "intent",
+            "may not reach",
+            "whether the call"
+          ]
+        },
+        {
+          "point": "Examples: httputil.ReverseProxy and generated gRPC client stubs",
+          "weight": 2,
+          "keywords": [
+            "reverseproxy",
+            "reverse proxy",
+            "grpc",
+            "rpc client",
+            "stub"
+          ]
+        }
+      ],
+      "modelAnswer": "A proxy has the same interface as the real object and stands in front of it, so the caller doesn't notice. It controls access: it can check permissions, create the object lazily, cache, or hide a network call.\n```go\ntype Documents interface {\n\tRead(ctx context.Context, id string) (string, error)\n}\n\nvar ErrForbidden = errors.New(\"forbidden\")\n\n// Guarded is a protection proxy: it has the same interface as the real store.\ntype Guarded struct {\n\tNext    Documents\n\tAllowed func(ctx context.Context, id string) bool\n}\n\nfunc (g Guarded) Read(ctx context.Context, id string) (string, error) {\n\tif !g.Allowed(ctx, id) {\n\t\treturn \"\", ErrForbidden // the real store is never reached\n\t}\n\treturn g.Next.Read(ctx, id)\n}\n```\nIn code it looks just like a decorator, and the difference is the intent. A decorator adds something to every call, like logging. A proxy decides whether and how the real object is reached. In Go I meet it as httputil.ReverseProxy, which is an http.Handler that forwards to another server, and as generated gRPC clients, where a local method call hides a network call. That last one needs care: a remote call can be slow and can fail, so it must take a context and return an error.",
+      "followUp": "You have a caching wrapper and a permission wrapper around the same store. In which order do you nest them, and why?",
+      "explanation": {
+        "steps": [
+          "The handler knows only the Documents interface.",
+          "It gets a Guarded and not the real store.",
+          "Guarded asks Allowed first. If the answer is no, it returns ErrForbidden.",
+          "If the answer is yes, it passes the call on and returns the result."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "h",
+              "label": "handler",
+              "kind": "service",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "Guarded (proxy)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "r",
+              "label": "real store",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "e",
+              "label": "ErrForbidden",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "h",
+              "to": "p",
+              "label": "Read(id)"
+            },
+            {
+              "from": "p",
+              "to": "r",
+              "label": "allowed"
+            },
+            {
+              "from": "p",
+              "to": "e",
+              "label": "not allowed",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Same interface, but the proxy decides if the call gets through."
+        }
+      }
+    },
+    {
+      "id": "pat-proxy-lazy",
+      "level": "senior",
+      "prompt": "A report client is expensive to connect, and most requests never use it. Write a proxy that connects on first use and is safe for many goroutines. What goes wrong if you use sync.Once and the first connection fails?",
+      "keyPoints": [
+        {
+          "point": "Create the real client on the first call and reuse it afterwards",
+          "weight": 2,
+          "keywords": [
+            "first call",
+            "first use",
+            "on demand",
+            "lazily",
+            "reuse"
+          ]
+        },
+        {
+          "point": "Protect the creation with a mutex so only one goroutine connects",
+          "weight": 3,
+          "keywords": [
+            "mutex",
+            "lock"
+          ]
+        },
+        {
+          "point": "sync.Once counts as done even when the function failed, so the error stays forever",
+          "weight": 3,
+          "keywords": [
+            "once counts",
+            "counts as done",
+            "remembers the error",
+            "never runs again",
+            "never retries",
+            "never retry",
+            "runs only once",
+            "only runs once",
+            "forever",
+            "won't run again",
+            "doesn't retry",
+            "no retry"
+          ]
+        },
+        {
+          "point": "Keep the client only on success, so that the next call tries again",
+          "weight": 2,
+          "keywords": [
+            "on success",
+            "next call",
+            "try again",
+            "tries again",
+            "if it succeeds",
+            "retry"
+          ]
+        }
+      ],
+      "modelAnswer": "The proxy has the same interface as the client and connects on the first call. sync.Once is the obvious tool, but it counts as done even if the function failed. One short network problem at the first call would then break the client until a restart. So I use a mutex and keep the client only on success:\n```go\ntype Reports interface {\n\tFetch(ctx context.Context, id string) (string, error)\n}\n\ntype Lazy struct {\n\tConnect func(ctx context.Context) (Reports, error)\n\n\tmu     sync.Mutex\n\tclient Reports\n}\n\nfunc (l *Lazy) get(ctx context.Context) (Reports, error) {\n\tl.mu.Lock()\n\tdefer l.mu.Unlock()\n\tif l.client != nil {\n\t\treturn l.client, nil\n\t}\n\tc, err := l.Connect(ctx)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect to reports: %w\", err) // not stored: the next call tries again\n\t}\n\tl.client = c\n\treturn c, nil\n}\n\nfunc (l *Lazy) Fetch(ctx context.Context, id string) (string, error) {\n\tc, err := l.get(ctx)\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\treturn c.Fetch(ctx, id) // outside the lock, so calls run in parallel\n}\n```\nWhile one goroutine connects, the others wait for the lock and then find the client ready. Fetch itself runs outside the lock. sync.OnceValues has the same problem as Once: it remembers the error. Lazy also has a cost: a wrong address shows up at the first request and not at startup, so for something every request needs, I connect in main and fail early.",
+      "followUp": "While Connect hangs for 30 seconds, every caller waits for the mutex, even those whose context has ended. How would you fix that?",
+      "explanation": {
+        "steps": [
+          "The first Fetch takes the lock and sees no client.",
+          "It connects while the other goroutines wait.",
+          "On success the client is stored, and everybody else reuses it.",
+          "On failure nothing is stored, so the next Fetch tries again. sync.Once would never try again."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "many goroutines",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "l",
+              "label": "Lazy proxy (mutex)",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "Connect()",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "k",
+              "label": "client kept",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "e",
+              "label": "error, nothing kept",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "f",
+              "label": "Fetch in parallel",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "l",
+              "label": "Fetch"
+            },
+            {
+              "from": "l",
+              "to": "c",
+              "label": "first time"
+            },
+            {
+              "from": "c",
+              "to": "k",
+              "label": "success"
+            },
+            {
+              "from": "c",
+              "to": "e",
+              "label": "failure",
+              "style": "dashed"
+            },
+            {
+              "from": "e",
+              "to": "l",
+              "label": "next call"
+            },
+            {
+              "from": "k",
+              "to": "f",
+              "label": ""
+            }
+          ],
+          "caption": "Keep the client only when connecting worked."
+        }
+      }
+    },
+    {
+      "id": "pat-facade",
+      "level": "junior",
+      "prompt": "What is a facade? Give an example from your own service and one from Go's standard library.",
+      "keyPoints": [
+        {
+          "point": "One simple entry point in front of several parts that work together",
+          "weight": 4,
+          "keywords": [
+            "simple entry",
+            "simple interface",
+            "simpler interface",
+            "one function",
+            "one call",
+            "one method",
+            "single entry",
+            "hides"
+          ]
+        },
+        {
+          "point": "It coordinates the steps, so that callers don't need to know the parts or their order",
+          "weight": 3,
+          "keywords": [
+            "order",
+            "coordinate",
+            "steps",
+            "don't need to know",
+            "doesn't need to know"
+          ]
+        },
+        {
+          "point": "Standard library: http.Get or os.ReadFile",
+          "weight": 2,
+          "keywords": [
+            "http.get",
+            "os.readfile",
+            "os.writefile",
+            "http.listenandserve"
+          ]
+        },
+        {
+          "point": "The parts stay available for callers who need more control",
+          "weight": 1,
+          "keywords": [
+            "still available",
+            "still use",
+            "more control",
+            "directly",
+            "stay available"
+          ]
+        }
+      ],
+      "modelAnswer": "A facade is one simple entry point in front of several parts that work together. Callers use one call and don't need to know the parts or their order. In a shop, the HTTP handler shouldn't know how stock, payment and email fit together:\n```go\ntype Checkout struct {\n\tReserve func(item string) error\n\tRelease func(item string)\n\tCharge  func(card string, amount int) error\n\tNotify  func(email string) error\n}\n\n// Buy is the facade: one call for the whole purchase.\nfunc (c Checkout) Buy(item, card, email string, amount int) error {\n\tif err := c.Reserve(item); err != nil {\n\t\treturn fmt.Errorf(\"reserve: %w\", err)\n\t}\n\tif err := c.Charge(card, amount); err != nil {\n\t\tc.Release(item) // undo the step before\n\t\treturn fmt.Errorf(\"charge: %w\", err)\n\t}\n\tif err := c.Notify(email); err != nil {\n\t\tlog.Printf(\"receipt not sent: %v\", err) // the purchase is still valid\n\t}\n\treturn nil\n}\n```\nIn the standard library, http.Get is a facade: it builds a request and runs it through the default client, its transport and its connection pool. os.ReadFile opens, reads and closes a file. The parts stay available: if I need a timeout or a header, I use http.Client and http.NewRequestWithContext directly. A good facade makes the common case easy and doesn't block the rest.",
+      "followUp": "What should happen if the service crashes after Charge and before Notify?",
+      "explanation": {
+        "steps": [
+          "The handler calls Buy and nothing else.",
+          "Buy reserves the item, then charges the card.",
+          "If the charge fails, it releases the item again.",
+          "The handler gets one error or nil. The order of the steps lives in one place."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "h",
+              "label": "HTTP handler",
+              "kind": "service",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "b",
+              "label": "Checkout.Buy",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "stock",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "p",
+              "label": "payment",
+              "kind": "service",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "email",
+              "kind": "service",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "h",
+              "to": "b",
+              "label": "one call"
+            },
+            {
+              "from": "b",
+              "to": "s",
+              "label": "1. reserve"
+            },
+            {
+              "from": "b",
+              "to": "p",
+              "label": "2. charge"
+            },
+            {
+              "from": "b",
+              "to": "m",
+              "label": "3. notify"
+            }
+          ],
+          "caption": "One call in front, several parts behind it."
+        }
+      }
+    },
+    {
+      "id": "pat-facade-god-object",
+      "level": "mid",
+      "prompt": "Your Services facade started with three methods. Now it has 40, every package imports it, and each test needs a huge fake. What went wrong, and how do you fix it in Go?",
+      "keyPoints": [
+        {
+          "point": "It became a god object: everything depends on everything through it",
+          "weight": 3,
+          "keywords": [
+            "god object",
+            "everything depends",
+            "too many responsibilities",
+            "too much",
+            "grab bag",
+            "coupl"
+          ]
+        },
+        {
+          "point": "Split it by use case, like Checkout and Refunds",
+          "weight": 3,
+          "keywords": [
+            "split",
+            "by use case",
+            "by domain",
+            "smaller",
+            "separate facades",
+            "per use case"
+          ]
+        },
+        {
+          "point": "Each consumer declares a small interface with only the methods it calls",
+          "weight": 3,
+          "keywords": [
+            "small interface",
+            "consumer",
+            "only the methods",
+            "where it is used",
+            "where it's used",
+            "its own interface",
+            "interface segregation"
+          ]
+        },
+        {
+          "point": "Tests then need a fake with one or two methods",
+          "weight": 1,
+          "keywords": [
+            "small fake",
+            "one method",
+            "two methods",
+            "easy to fake",
+            "simple fake",
+            "tiny fake",
+            "whole fake"
+          ]
+        }
+      ],
+      "modelAnswer": "The facade turned into a god object. It no longer simplifies one job, it is the way to reach everything, so every package depends on every other one through it. I fix it in two steps. First I split it by use case, such as Checkout, Refunds and Reports, each with a few methods. Second, each consumer declares a small interface with only what it calls. In Go that needs no change to the provider, because interfaces are satisfied implicitly:\n```go\n// In package refunds: only what this package needs.\ntype payments interface {\n\tRefund(ctx context.Context, orderID string, amount int) error\n}\n\ntype Handler struct{ Payments payments }\n\nfunc (h Handler) Cancel(ctx context.Context, orderID string, paid int) error {\n\tif paid == 0 {\n\t\treturn nil\n\t}\n\treturn h.Payments.Refund(ctx, orderID, paid)\n}\n\n// In the test: the whole fake.\ntype fakePayments struct{ refunded int }\n\nfunc (f *fakePayments) Refund(_ context.Context, _ string, amount int) error {\n\tf.refunded += amount\n\treturn nil\n}\n```\nThe old Services type can still be passed in while I move the callers one package at a time, because it already has a Refund method. So there is no big rewrite. When the last caller of a method is gone, I delete the method. The warning sign to watch for is a type whose name says nothing, like Services, Manager or Helper, and a fake that has more lines than the test.",
+      "followUp": "Two packages declare the same one-method interface. Is that duplication a problem?",
+      "explanation": {
+        "steps": [
+          "40 methods on one type means that every change can affect every package.",
+          "Group the methods by the job they do, and split the type.",
+          "The refunds package needs only Refund, so it declares an interface with just that.",
+          "Any type with a matching Refund method fits, including the old facade and a small fake."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "refunds",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "reports",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "g",
+              "label": "Services: 40 methods",
+              "kind": "service",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "i",
+              "label": "interface: Refund",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "payment service",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "f",
+              "label": "fake in tests",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "g",
+              "label": "before",
+              "style": "dashed"
+            },
+            {
+              "from": "a",
+              "to": "i",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "g",
+              "label": "before",
+              "style": "dashed"
+            },
+            {
+              "from": "i",
+              "to": "p",
+              "label": "production"
+            },
+            {
+              "from": "i",
+              "to": "f",
+              "label": "test"
+            }
+          ],
+          "caption": "Depend on the one method you call, not on everything."
+        }
+      }
+    },
+    {
+      "id": "pat-composite",
+      "level": "mid",
+      "prompt": "Explain the composite pattern with an example in Go. Where does the standard library use it?",
+      "keyPoints": [
+        {
+          "point": "A single item and a group of items share one interface",
+          "weight": 4,
+          "keywords": [
+            "same interface",
+            "one interface",
+            "share an interface",
+            "leaf",
+            "treated the same",
+            "treat them the same"
+          ]
+        },
+        {
+          "point": "The group holds a list of that interface, so groups can contain groups and form a tree",
+          "weight": 3,
+          "keywords": [
+            "tree",
+            "groups can contain",
+            "contain groups",
+            "nested",
+            "slice of",
+            "list of that"
+          ]
+        },
+        {
+          "point": "The group does the work by calling each child, usually recursively",
+          "weight": 2,
+          "keywords": [
+            "recurs",
+            "each child",
+            "its children",
+            "children",
+            "calls every",
+            "loops over"
+          ]
+        },
+        {
+          "point": "Standard library: io.MultiWriter, io.MultiReader, errors.Join",
+          "weight": 1,
+          "keywords": [
+            "multiwriter",
+            "multireader",
+            "errors.join"
+          ]
+        }
+      ],
+      "modelAnswer": "One item and a group of items share the same interface, so the caller treats them the same. The group holds a slice of that interface, which means groups can contain groups, and the result is a tree.\n```go\ntype Node interface{ Size() int }\n\ntype File struct{ Bytes int }\n\nfunc (f File) Size() int { return f.Bytes }\n\ntype Dir struct{ Children []Node }\n\nfunc (d Dir) Size() int {\n\ttotal := 0\n\tfor _, c := range d.Children {\n\t\ttotal += c.Size() // a File or another Dir: no difference here\n\t}\n\treturn total\n}\n```\nThe caller writes node.Size() and doesn't ask what it has. The standard library does this with io.MultiWriter: it takes several io.Writer values and returns one io.Writer that writes to all of them. io.MultiReader does the same for reading. errors.Join returns one error that holds many, and errors.Is searches through them. I use the pattern when callers really do want to ignore the difference, as with menus, permission groups, or validation rules. If they keep asking is this a group, the shared interface is the wrong one.",
+      "followUp": "Where do you put an Add(child) method: on Node or only on Dir?",
+      "explanation": {
+        "steps": [
+          "Ask the root Dir for its size.",
+          "It asks each child. A File answers with its own number.",
+          "A Dir asks its own children in the same way.",
+          "The numbers add up on the way back: 10 + (20 + 5) = 35."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "r",
+              "label": "Dir: 35",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "f",
+              "label": "File: 10",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "d",
+              "label": "Dir: 25",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "a",
+              "label": "File: 20",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "b",
+              "label": "File: 5",
+              "kind": "data",
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "r",
+              "to": "f",
+              "label": "Size()"
+            },
+            {
+              "from": "r",
+              "to": "d",
+              "label": "Size()"
+            },
+            {
+              "from": "d",
+              "to": "a",
+              "label": "Size()"
+            },
+            {
+              "from": "d",
+              "to": "b",
+              "label": "Size()"
+            }
+          ],
+          "caption": "A group answers by asking its children."
+        }
+      }
+    },
+    {
+      "id": "pat-composite-cycle",
+      "level": "senior",
+      "prompt": "Permission groups can contain other groups. After an admin's change, checking a user's permissions crashes the whole service with a stack overflow. What happened, can recover save you, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "The groups form a cycle, for example A contains B and B contains A, so the recursion never ends",
+          "weight": 4,
+          "keywords": [
+            "cycle",
+            "circular",
+            "contains itself",
+            "never ends",
+            "endless",
+            "infinite recursion",
+            "loop"
+          ]
+        },
+        {
+          "point": "A stack overflow is a fatal error in Go, so recover can't catch it and the process dies",
+          "weight": 2,
+          "keywords": [
+            "fatal",
+            "can't catch",
+            "cannot catch",
+            "can't recover",
+            "cannot recover",
+            "not recoverable",
+            "recover doesn't",
+            "recover can't",
+            "recover won't"
+          ]
+        },
+        {
+          "point": "Keep a visited set while walking, so that each group is checked once",
+          "weight": 3,
+          "keywords": [
+            "visited",
+            "seen",
+            "already checked"
+          ]
+        },
+        {
+          "point": "Also reject the cycle when it is written",
+          "weight": 1,
+          "keywords": [
+            "when saving",
+            "on write",
+            "when it is written",
+            "reject",
+            "when adding",
+            "validate",
+            "before saving"
+          ]
+        }
+      ],
+      "modelAnswer": "Composite assumes a tree, but the admin made a cycle: A contains B, and now B contains A. The recursion never ends. In Go that isn't a panic I can recover from: when a goroutine's stack passes its limit, 1 GB on 64-bit systems, the runtime stops the process with fatal error: stack overflow. So recover doesn't help. The fix is a visited set while walking:\n```go\ntype Group struct {\n\tName   string\n\tPerms  []string\n\tGroups []*Group\n}\n\nfunc (g *Group) Has(perm string) bool {\n\treturn g.has(perm, map[*Group]bool{})\n}\n\nfunc (g *Group) has(perm string, seen map[*Group]bool) bool {\n\tif seen[g] {\n\t\treturn false // been here: a cycle, or a group shared by two parents\n\t}\n\tseen[g] = true\n\tif slices.Contains(g.Perms, perm) {\n\t\treturn true\n\t}\n\tfor _, child := range g.Groups {\n\t\tif child.has(perm, seen) {\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n// CanAdd keeps cycles out: child must not already contain g.\nfunc (g *Group) CanAdd(child *Group) bool { return !child.contains(g, map[*Group]bool{}) }\n\nfunc (g *Group) contains(target *Group, seen map[*Group]bool) bool {\n\tif g == target {\n\t\treturn true\n\t}\n\tif seen[g] {\n\t\treturn false\n\t}\n\tseen[g] = true\n\treturn slices.ContainsFunc(g.Groups, func(c *Group) bool { return c.contains(target, seen) })\n}\n```\nI do both: reject the change when it is saved, and still walk with a visited set, because two admins can save at the same moment and old data may already hold a cycle. The set also helps without cycles: a group that is reachable on many paths is checked only once.",
+      "followUp": "The groups are stored in PostgreSQL. How would you answer the same question in one query?",
+      "explanation": {
+        "steps": [
+          "Has(A) asks B, B asks A, A asks B again, and so on.",
+          "Each call uses stack space, until the runtime gives up and stops the process.",
+          "With a visited set, the second visit to A returns at once.",
+          "Checking before a group is added stops the cycle from being saved at all."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "group A",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "group B",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "x",
+              "label": "stack overflow, process dies",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "v",
+              "label": "visited {A, B}",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "r",
+              "label": "A seen before: stop",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "b",
+              "label": "contains"
+            },
+            {
+              "from": "b",
+              "to": "a",
+              "label": "contains",
+              "style": "dashed"
+            },
+            {
+              "from": "b",
+              "to": "x",
+              "label": "no check",
+              "style": "dashed"
+            },
+            {
+              "from": "v",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "b",
+              "to": "r",
+              "label": "with check"
+            }
+          ],
+          "caption": "A cycle turns a tree walk into an endless one."
+        }
+      }
+    },
+    {
+      "id": "pat-bridge",
+      "level": "senior",
+      "prompt": "What is the bridge pattern? Explain it with Go's log/slog package.",
+      "keyPoints": [
+        {
+          "point": "It splits one thing into two sides that can change independently",
+          "weight": 4,
+          "keywords": [
+            "independent",
+            "two sides",
+            "two dimensions",
+            "separately",
+            "two hierarchies",
+            "vary"
+          ]
+        },
+        {
+          "point": "The front side is what callers use; the back side is an interface that does the work",
+          "weight": 2,
+          "keywords": [
+            "front",
+            "back",
+            "abstraction",
+            "implementation"
+          ]
+        },
+        {
+          "point": "In slog, Logger is the front and Handler is the interface behind it",
+          "weight": 3,
+          "keywords": [
+            "slog.handler",
+            "handler"
+          ]
+        },
+        {
+          "point": "Any front works with any back, so you add either one without touching the other",
+          "weight": 1,
+          "keywords": [
+            "any front",
+            "any logger",
+            "without touching",
+            "without changing",
+            "swap",
+            "any handler"
+          ]
+        }
+      ],
+      "modelAnswer": "A bridge splits something into two sides that can change independently, connected by an interface. One side is what callers use, the other side does the low-level work. log/slog is a clear example. slog.Logger is the front, with Info, Error and With. Behind it is the slog.Handler interface, which decides the format and the destination:\n```go\nfunc NewLogger(w io.Writer, format string) *slog.Logger {\n\tvar h slog.Handler = slog.NewTextHandler(w, nil)\n\tif format == \"json\" {\n\t\th = slog.NewJSONHandler(w, nil)\n\t}\n\treturn slog.New(h) // same Logger, another Handler behind it\n}\n\n// CountErrors is our own back side. It works with every Logger call.\ntype CountErrors struct {\n\tslog.Handler\n\tN *atomic.Int64\n}\n\nfunc (c CountErrors) Handle(ctx context.Context, r slog.Record) error {\n\tif r.Level >= slog.LevelError {\n\t\tc.N.Add(1)\n\t}\n\treturn c.Handler.Handle(ctx, r)\n}\n```\nCode that logs never changes when the format does. And a new helper on the Logger side needs no change in any Handler. database/sql is built the same way: sql.DB is the front, and database/sql/driver is the interface behind it. The difference from an adapter is when it happens: an adapter makes two existing things fit afterwards, a bridge is designed in from the start. In Go this is just a struct that holds an interface, so people rarely call it a bridge. One detail in this example: to keep counting after logger.With(...), CountErrors must also implement WithAttrs and WithGroup, because the embedded ones return the inner handler.",
+      "followUp": "Write the WithAttrs method that CountErrors is missing.",
+      "explanation": {
+        "steps": [
+          "Callers use Logger: Info, Error, With.",
+          "Logger turns each call into a Record and gives it to its Handler.",
+          "TextHandler, JSONHandler or your own Handler decides what happens to it.",
+          "New front methods and new handlers can be added separately."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "c",
+              "label": "your code",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "l",
+              "label": "slog.Logger (front)",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "h",
+              "label": "slog.Handler (interface)",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "t",
+              "label": "TextHandler",
+              "kind": "func",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "j",
+              "label": "JSONHandler",
+              "kind": "func",
+              "col": 3,
+              "row": 1
+            },
+            {
+              "id": "o",
+              "label": "CountErrors",
+              "kind": "func",
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "c",
+              "to": "l",
+              "label": "Info, Error"
+            },
+            {
+              "from": "l",
+              "to": "h",
+              "label": "Record"
+            },
+            {
+              "from": "h",
+              "to": "t",
+              "label": ""
+            },
+            {
+              "from": "h",
+              "to": "j",
+              "label": ""
+            },
+            {
+              "from": "h",
+              "to": "o",
+              "label": ""
+            }
+          ],
+          "caption": "The interface in the middle is the bridge."
+        }
+      }
+    },
+    {
+      "id": "pat-bridge-explosion",
+      "level": "mid",
+      "prompt": "You have the types PDFInvoice, HTMLInvoice, PDFReceipt and HTMLReceipt. Now you need a CSV format and a credit note. How many types would you end up with, and how do you restructure the code?",
+      "keyPoints": [
+        {
+          "point": "Document kinds times formats: 3 x 3 = 9 types, and it keeps multiplying",
+          "weight": 3,
+          "keywords": [
+            "9",
+            "nine",
+            "multipl",
+            "times"
+          ]
+        },
+        {
+          "point": "Separate the two things that vary: what the document contains, and how it is written",
+          "weight": 4,
+          "keywords": [
+            "separate",
+            "split",
+            "two things",
+            "two dimensions",
+            "independent"
+          ]
+        },
+        {
+          "point": "The document holds or receives a Renderer interface",
+          "weight": 2,
+          "keywords": [
+            "interface",
+            "renderer",
+            "writer interface"
+          ]
+        },
+        {
+          "point": "Then it is 3 + 3, and a new format works for every document",
+          "weight": 1,
+          "keywords": [
+            "3 + 3",
+            "3+3",
+            "six",
+            "6",
+            "every document",
+            "instead of multiplying",
+            "add instead"
+          ]
+        }
+      ],
+      "modelAnswer": "Three kinds of document in three formats give 9 types, and the next format adds three more. Two things vary here, what the document says and how it is written, and each type name mixes both. I separate them with an interface, which is the bridge pattern:\n```go\n// Renderer is one side: how things are written.\ntype Renderer interface {\n\tTitle(s string)\n\tRow(label string, cents int)\n\tString() string\n}\n\n// Document is the other side: what is written.\ntype Document interface{ WriteTo(r Renderer) }\n\ntype Invoice struct {\n\tNumber string\n\tCents  int\n}\n\nfunc (i Invoice) WriteTo(r Renderer) {\n\tr.Title(\"Invoice \" + i.Number)\n\tr.Row(\"Total\", i.Cents)\n}\n\ntype CSV struct{ b strings.Builder }\n\nfunc (c *CSV) Title(s string)              { fmt.Fprintf(&c.b, \"%s\\n\", s) }\nfunc (c *CSV) Row(label string, cents int) { fmt.Fprintf(&c.b, \"%s,%d\\n\", label, cents) }\nfunc (c *CSV) String() string              { return c.b.String() }\n\nfunc Export(d Document, r Renderer) string {\n\td.WriteTo(r)\n\treturn r.String()\n}\n```\nNow there are 3 documents plus 3 renderers, 6 types. A credit note is one new type that works in every format, and CSV is one new type that works for every document. The hard part is the Renderer interface: its methods must be general enough for all formats. If one document needs something only PDF can do, that leaks into the interface, so I keep it small. (For real CSV I'd use encoding/csv, which handles quotes and commas.) With just two fixed combinations I wouldn't bother.",
+      "followUp": "One customer wants their logo on PDF invoices only. Where does that go?",
+      "explanation": {
+        "steps": [
+          "Every new format needs one type per document, and every new document one type per format.",
+          "Ask what varies: the content and the output format.",
+          "Give each side its own types, with an interface between them.",
+          "Any document can now be combined with any renderer."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "i",
+              "label": "Invoice",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "Receipt",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "n",
+              "label": "CreditNote",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "r",
+              "label": "Renderer (interface)",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "PDF",
+              "kind": "func",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "h",
+              "label": "HTML",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "v",
+              "label": "CSV",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "i",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "n",
+              "to": "r",
+              "label": ""
+            },
+            {
+              "from": "r",
+              "to": "p",
+              "label": ""
+            },
+            {
+              "from": "r",
+              "to": "h",
+              "label": ""
+            },
+            {
+              "from": "r",
+              "to": "v",
+              "label": ""
+            }
+          ],
+          "caption": "3 + 3 types instead of 3 x 3."
+        }
+      }
+    },
+    {
+      "id": "pat-flyweight",
+      "level": "mid",
+      "prompt": "What is the flyweight pattern, and how would you use it in Go for 10 million events that repeat the same few hundred country and device names?",
+      "keyPoints": [
+        {
+          "point": "Store the repeated, unchanging part once and let many objects share it",
+          "weight": 4,
+          "keywords": [
+            "share",
+            "stored once",
+            "store it once",
+            "only once",
+            "one copy"
+          ]
+        },
+        {
+          "point": "Each object keeps a small reference to the shared part plus its own data",
+          "weight": 2,
+          "keywords": [
+            "pointer",
+            "reference",
+            "handle",
+            "its own data",
+            "small id",
+            "an id"
+          ]
+        },
+        {
+          "point": "In Go, intern the values: unique.Make since Go 1.23, or your own map",
+          "weight": 3,
+          "keywords": [
+            "unique.make",
+            "unique package",
+            "intern",
+            "a map"
+          ]
+        },
+        {
+          "point": "The shared part must be immutable, and it only pays off with many repeats, so measure",
+          "weight": 1,
+          "keywords": [
+            "immutable",
+            "never change",
+            "not change",
+            "measure",
+            "profile",
+            "read-only"
+          ]
+        }
+      ],
+      "modelAnswer": "Flyweight means storing the repeated part once and letting many objects share it. Each event keeps a small handle to the shared value plus its own data. Since Go 1.23 the unique package does this:\n```go\ntype Event struct {\n\tAt      int64\n\tCountry unique.Handle[string]\n\tDevice  unique.Handle[string]\n}\n\nfunc NewEvent(at int64, country, device string) Event {\n\treturn Event{\n\t\tAt:      at,\n\t\tCountry: unique.Make(country), // equal strings give the same handle\n\t\tDevice:  unique.Make(device),\n\t}\n}\n\nfunc SameDevice(a, b Event) bool { return a.Device == b.Device } // compares one pointer\n\nfunc (e Event) String() string {\n\treturn fmt.Sprintf(\"%d %s %s\", e.At, e.Country.Value(), e.Device.Value())\n}\n```\nWhen names are parsed from a file or a request, each one is normally a separate string: 16 bytes for the header plus its own bytes on the heap. A handle is one pointer, 8 bytes, and all equal values share one copy. Comparing two handles is a pointer comparison, and values that nobody uses any more can be garbage collected, which a hand-written map[string]string doesn't do. It pays off only with many repeats, so I check a heap profile first. Strings that come from constants in the code are shared already. And sync.Pool is something else: it reuses an object after another one is finished with it, it doesn't share one object at the same time.",
+      "followUp": "Could you use a small integer id and a lookup table instead? What are the trade-offs?",
+      "explanation": {
+        "steps": [
+          "Parsing 10 million events creates 20 million small strings.",
+          "Most of them are equal: India, Android, India, iPhone, and so on.",
+          "unique.Make returns the same handle for equal strings.",
+          "Each event stores two 8-byte handles, and each name exists once."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "event 1",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "event 2",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "c",
+              "label": "event 10,000,000",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "h",
+              "label": "handle: India",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "v",
+              "label": "the bytes of \"India\"",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "h",
+              "label": "8 bytes"
+            },
+            {
+              "from": "b",
+              "to": "h",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "h",
+              "label": "8 bytes"
+            },
+            {
+              "from": "h",
+              "to": "v",
+              "label": "stored once"
+            }
+          ],
+          "caption": "Millions of events point to one stored value."
+        }
+      }
+    },
+    {
+      "id": "pat-flyweight-mutable",
+      "level": "senior",
+      "prompt": "A map service shows millions of markers. To save memory, all markers of one kind share a single *Icon. Then one customer changes their marker's colour, and every customer's markers change. What rule was broken, and how do you design it?",
+      "keyPoints": [
+        {
+          "point": "Shared state must be immutable",
+          "weight": 4,
+          "keywords": [
+            "immutable",
+            "must not change",
+            "never change",
+            "read-only",
+            "read only",
+            "can't be changed",
+            "cannot be changed"
+          ]
+        },
+        {
+          "point": "Separate the shared part (the image) from what differs per marker (position, colour)",
+          "weight": 3,
+          "keywords": [
+            "intrinsic",
+            "extrinsic",
+            "per marker",
+            "what differs",
+            "belongs to the marker",
+            "in the marker",
+            "own colour",
+            "own color"
+          ]
+        },
+        {
+          "point": "Make it hard to break: unexported fields, read methods only, and one constructor that hands out shared values",
+          "weight": 2,
+          "keywords": [
+            "unexported",
+            "no exported fields",
+            "no setter",
+            "private field",
+            "getter",
+            "only read",
+            "constructor",
+            "factory"
+          ]
+        },
+        {
+          "point": "A shared value that is written is also a data race; the lookup map needs a lock",
+          "weight": 1,
+          "keywords": [
+            "data race",
+            "race",
+            "mutex",
+            "lock"
+          ]
+        }
+      ],
+      "modelAnswer": "Flyweight has one rule: shared state must never change. The colour belongs to one marker, but it was stored in the part that all markers share. So I separate the two. What is the same for everybody goes into the shared Icon, what differs goes into the Marker. And I make the Icon impossible to change from outside its package:\n```go\n// Icon is shared. No exported fields, and no method changes it.\ntype Icon struct {\n\tkind  string\n\timage []byte\n}\n\nfunc (i *Icon) Kind() string { return i.kind }\nfunc (i *Icon) Draw(x, y int, colour string) string {\n\treturn fmt.Sprintf(\"%s@%d,%d %s (%d bytes)\", i.kind, x, y, colour, len(i.image))\n}\n\ntype Icons struct {\n\tLoad func(kind string) []byte\n\n\tmu    sync.Mutex\n\ticons map[string]*Icon\n}\n\n// Get returns the one shared Icon of a kind.\nfunc (c *Icons) Get(kind string) *Icon {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\tif ic, ok := c.icons[kind]; ok {\n\t\treturn ic\n\t}\n\tic := &Icon{kind: kind, image: c.Load(kind)}\n\tif c.icons == nil {\n\t\tc.icons = map[string]*Icon{}\n\t}\n\tc.icons[kind] = ic\n\treturn ic\n}\n\n// Marker holds what differs.\ntype Marker struct {\n\tX, Y   int\n\tColour string\n\tIcon   *Icon\n}\n\nfunc (m Marker) Draw() string { return m.Icon.Draw(m.X, m.Y, m.Colour) }\n```\nThe colour is passed in when drawing, so a million red and blue markers still share one image. The old version was also a data race: one goroutine wrote the Icon while others read it, which go test -race would have reported. I don't return the image slice from a method, because a caller could write into it. If a customer really needs another image, that is a different kind with its own Icon.",
+      "followUp": "The list of kinds grows without limit, because customers upload icons. What happens to the Icons map?",
+      "explanation": {
+        "steps": [
+          "All markers point to one Icon, which is good for memory.",
+          "Writing the colour into the Icon changes it for everybody.",
+          "Move the colour into the Marker, next to its position.",
+          "Keep the Icon's fields unexported, so nobody can write to the shared part again."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "marker A: red",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "marker B: blue",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "i",
+              "label": "shared Icon: image only",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "w",
+              "label": "write a colour here?",
+              "kind": "service",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "d",
+              "label": "Draw(x, y, colour)",
+              "kind": "func",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "i",
+              "label": "points to"
+            },
+            {
+              "from": "b",
+              "to": "i",
+              "label": "points to"
+            },
+            {
+              "from": "w",
+              "to": "i",
+              "label": "never",
+              "style": "dashed"
+            },
+            {
+              "from": "i",
+              "to": "d",
+              "label": ""
+            }
+          ],
+          "caption": "Share what never changes, and keep the rest in each object."
+        }
+      }
+    }
+  ]
+}

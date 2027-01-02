@@ -1,0 +1,1380 @@
+{
+  "topic": {
+    "id": "patterns-creational",
+    "name": "Design patterns: creational",
+    "reference": ".agents/skills/golang-pro/references/interfaces.md"
+  },
+  "questions": [
+    {
+      "id": "pat-options-validate",
+      "level": "mid",
+      "prompt": "Functional options: how do you let an option validate its input and report an error?",
+      "keyPoints": [
+        {
+          "point": "Make the option type return an error: type Option func(*Server) error",
+          "weight": 3,
+          "keywords": [
+            "func(*server) error",
+            "return an error",
+            "returns an error"
+          ]
+        },
+        {
+          "point": "The constructor applies options in order and returns the first error",
+          "weight": 3,
+          "keywords": [
+            "first error",
+            "apply",
+            "in order"
+          ]
+        },
+        {
+          "point": "Example: WithPort rejects values outside 1-65535",
+          "weight": 2,
+          "keywords": [
+            "withport",
+            "range",
+            "reject",
+            "invalid"
+          ]
+        },
+        {
+          "point": "Keep defaults set before applying options",
+          "weight": 2,
+          "keywords": [
+            "default"
+          ]
+        }
+      ],
+      "modelAnswer": "Change the option type to type Option func(*Server) error. Each option validates its input, for example WithPort(p int) returns an error if p is outside 1 to 65535. NewServer sets defaults, then loops over the options in order, and returns the first error wrapped with context instead of a half-configured server. Callers still write NewServer(addr, WithPort(8080), WithTimeout(5*time.Second)).",
+      "followUp": "How would you collect all option errors instead of the first?",
+      "explanation": {
+        "steps": [
+          "Option now returns error.",
+          "NewServer sets defaults.",
+          "For each option: if err := opt(s); err != nil { return nil, err }.",
+          "Invalid input fails at construction, not later."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "n",
+              "label": "NewServer(addr, opts...)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "d",
+              "label": "defaults",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "o",
+              "label": "WithPort(70000)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "e",
+              "label": "error: port out of range",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "n",
+              "to": "d",
+              "label": ""
+            },
+            {
+              "from": "d",
+              "to": "o",
+              "label": "apply"
+            },
+            {
+              "from": "o",
+              "to": "e",
+              "label": "reject"
+            }
+          ],
+          "caption": "Options that return errors fail fast at construction."
+        }
+      }
+    },
+    {
+      "id": "pat-options-vs-config",
+      "level": "mid",
+      "prompt": "Functional options or a Config struct: when would you choose each?",
+      "keyPoints": [
+        {
+          "point": "A Config struct is simple, explicit, easy to load from files and to document",
+          "weight": 3,
+          "keywords": [
+            "config struct",
+            "simple",
+            "explicit",
+            "load from"
+          ]
+        },
+        {
+          "point": "Functional options shine for libraries with many optional knobs and evolving APIs",
+          "weight": 3,
+          "keywords": [
+            "library",
+            "many optional",
+            "evolv",
+            "backward"
+          ]
+        },
+        {
+          "point": "Zero values in a Config struct can be ambiguous (unset vs 0)",
+          "weight": 2,
+          "keywords": [
+            "zero value",
+            "ambiguous",
+            "unset"
+          ]
+        },
+        {
+          "point": "Options can run logic and validation per setting",
+          "weight": 2,
+          "keywords": [
+            "logic",
+            "validation"
+          ]
+        }
+      ],
+      "modelAnswer": "A Config struct is simple and explicit, maps directly to a YAML or env loader, and is easy to document, so I use it for application config. Its weakness is that zero values are ambiguous: is Timeout 0 unset or really zero? Functional options shine in libraries with many optional knobs that evolve over time: each setting is a named function that can run validation logic, and adding one never breaks callers. Some libraries combine both, accepting a Config and options.",
+      "followUp": "How would you tell 'unset' from 'zero' in a Config struct?",
+      "explanation": {
+        "steps": [
+          "Application settings loaded from files: Config struct.",
+          "Reusable library with many optional settings: options.",
+          "Config zero values can be ambiguous.",
+          "Options can validate each setting."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "q",
+              "label": "Who configures it?",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "app",
+              "label": "app from YAML/env → Config struct",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "lib",
+              "label": "library callers → functional options",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "q",
+              "to": "app",
+              "label": ""
+            },
+            {
+              "from": "q",
+              "to": "lib",
+              "label": ""
+            }
+          ],
+          "caption": "Config for apps, options for evolving libraries."
+        }
+      }
+    },
+    {
+      "id": "pat-builder",
+      "level": "mid",
+      "prompt": "When would you use the builder pattern in Go, and what does a fluent builder look like?",
+      "keyPoints": [
+        {
+          "point": "For objects built in several steps or with many optional parts, like queries or requests",
+          "weight": 3,
+          "keywords": [
+            "several steps",
+            "many optional",
+            "query",
+            "step by step"
+          ]
+        },
+        {
+          "point": "Methods return the builder to allow chaining, ending with Build()",
+          "weight": 3,
+          "keywords": [
+            "chain",
+            "return the builder",
+            "build()",
+            "fluent"
+          ]
+        },
+        {
+          "point": "Collect errors inside the builder and return them from Build",
+          "weight": 2,
+          "keywords": [
+            "error",
+            "build()"
+          ]
+        },
+        {
+          "point": "strings.Builder and SQL query builders are examples",
+          "weight": 2,
+          "keywords": [
+            "strings.builder",
+            "sql",
+            "squirrel"
+          ]
+        }
+      ],
+      "modelAnswer": "Use a builder when an object is assembled in several steps or has many optional parts, like an SQL query or an HTTP request. Each method sets one part and returns the builder so calls chain fluently: NewQuery(\"users\").Where(\"age > ?\", 18).OrderBy(\"name\").Limit(10).Build(). Because methods can't return errors mid-chain nicely, the builder records the first error internally and Build() returns (Query, error). strings.Builder is the standard library's simplest example.",
+      "followUp": "How do functional options and builders differ in who controls the order?",
+      "explanation": {
+        "steps": [
+          "NewQuery(\"users\") starts the builder.",
+          "Each method sets one part and returns the builder.",
+          "Errors are stored, not returned mid-chain.",
+          "Build() validates and returns the result or the first error."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "c",
+              "label": "caller",
+              "kind": "func"
+            },
+            {
+              "id": "b",
+              "label": "QueryBuilder",
+              "kind": "data"
+            }
+          ],
+          "messages": [
+            {
+              "from": "c",
+              "to": "b",
+              "label": "Where(...)"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "*QueryBuilder"
+            },
+            {
+              "from": "c",
+              "to": "b",
+              "label": "OrderBy(...)"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "*QueryBuilder"
+            },
+            {
+              "from": "c",
+              "to": "b",
+              "label": "Build()"
+            },
+            {
+              "from": "b",
+              "to": "c",
+              "label": "Query, err"
+            }
+          ],
+          "caption": "Each step returns the builder; Build returns the result."
+        }
+      }
+    },
+    {
+      "id": "pat-builder-immutability",
+      "level": "senior",
+      "prompt": "A builder is reused to create two different queries and they interfere. What happened, and how do you fix it?",
+      "keyPoints": [
+        {
+          "point": "Both share the same underlying builder state, often a shared slice backing array",
+          "weight": 3,
+          "keywords": [
+            "share",
+            "same",
+            "backing array",
+            "slice"
+          ]
+        },
+        {
+          "point": "Make builder methods copy-on-write, returning a new value",
+          "weight": 3,
+          "keywords": [
+            "copy",
+            "new value",
+            "immutable",
+            "value receiver"
+          ]
+        },
+        {
+          "point": "Or document that a builder is single-use and create a new one each time",
+          "weight": 2,
+          "keywords": [
+            "single-use",
+            "new one",
+            "each time"
+          ]
+        },
+        {
+          "point": "Clone slices with slices.Clip/Clone before appending",
+          "weight": 2,
+          "keywords": [
+            "slices.clone",
+            "slices.clip",
+            "clone"
+          ]
+        }
+      ],
+      "modelAnswer": "If Where appends to a shared slice in the builder, two queries derived from the same base builder share state, and because appends may write into the same backing array, one query's condition shows up in the other. Fix it by making the builder immutable: methods use value receivers and copy their slices (slices.Clone, or append onto slices.Clip(b.wheres)) before modifying, returning a new builder each time. Alternatively document that builders are single-use and create a fresh one per query.",
+      "followUp": "What's the performance trade-off of immutable builders?",
+      "explanation": {
+        "steps": [
+          "base := NewQuery(\"users\").Where(\"active\").",
+          "q1 := base.Where(\"age > 18\") appends into base's array.",
+          "q2 := base.Where(\"age < 13\") overwrites the same slot.",
+          "Copying the slice per call gives each query its own state."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "base",
+              "label": "base builder (wheres cap 2)",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "q1",
+              "label": "q1 = base.Where(A)",
+              "kind": "data",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "q2",
+              "label": "q2 = base.Where(B)",
+              "kind": "data",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "arr",
+              "label": "shared backing array",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "base",
+              "to": "q1",
+              "label": ""
+            },
+            {
+              "from": "base",
+              "to": "q2",
+              "label": ""
+            },
+            {
+              "from": "q1",
+              "to": "arr",
+              "label": "writes slot 1"
+            },
+            {
+              "from": "q2",
+              "to": "arr",
+              "label": "overwrites slot 1!",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Shared slices make derived builders interfere."
+        }
+      }
+    },
+    {
+      "id": "pat-factory",
+      "level": "mid",
+      "prompt": "How does the factory pattern look in Go, and when is a constructor function enough?",
+      "keyPoints": [
+        {
+          "point": "Usually a NewX constructor function returning a configured value",
+          "weight": 3,
+          "keywords": [
+            "newx",
+            "constructor",
+            "new"
+          ]
+        },
+        {
+          "point": "A factory returns an interface implementation chosen at runtime, like by config",
+          "weight": 3,
+          "keywords": [
+            "interface",
+            "runtime",
+            "chosen",
+            "config"
+          ]
+        },
+        {
+          "point": "Keep concrete constructors returning structs; only the factory returns the interface",
+          "weight": 2,
+          "keywords": [
+            "concrete",
+            "struct"
+          ]
+        },
+        {
+          "point": "A registry map of name to constructor supports plugins like database/sql drivers",
+          "weight": 2,
+          "keywords": [
+            "registry",
+            "map",
+            "driver",
+            "register"
+          ]
+        }
+      ],
+      "modelAnswer": "In Go the everyday factory is just a constructor, func NewClient(cfg Config) *Client, returning a concrete struct. A real factory appears when the implementation is chosen at runtime: func NewStorage(kind string) (Storage, error) returns an interface, picking S3, GCS or local disk based on configuration. For extensibility, keep a registry map of name to constructor that packages add to in init, the way database/sql drivers register themselves, and look the name up.",
+      "followUp": "What are the downsides of registering in init()?",
+      "explanation": {
+        "steps": [
+          "Concrete types keep their own NewX constructors.",
+          "The factory reads config and picks one.",
+          "It returns the Storage interface.",
+          "A registry map lets plugins add new kinds."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "cfg",
+              "label": "config: storage=s3",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "f",
+              "label": "NewStorage(kind)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "s3",
+              "label": "*S3Store",
+              "kind": "store",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "loc",
+              "label": "*DiskStore",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "i",
+              "label": "Storage interface",
+              "kind": "data",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "cfg",
+              "to": "f",
+              "label": ""
+            },
+            {
+              "from": "f",
+              "to": "s3",
+              "label": "s3"
+            },
+            {
+              "from": "f",
+              "to": "loc",
+              "label": "disk",
+              "style": "dashed"
+            },
+            {
+              "from": "s3",
+              "to": "i",
+              "label": "returned as"
+            }
+          ],
+          "caption": "The factory picks a concrete type and returns the interface."
+        }
+      }
+    },
+    {
+      "id": "pat-factory-registry",
+      "level": "senior",
+      "prompt": "Design a registry so new payment providers can be added without editing a central switch statement.",
+      "keyPoints": [
+        {
+          "point": "A map from provider name to constructor function",
+          "weight": 3,
+          "keywords": [
+            "map",
+            "constructor",
+            "registry"
+          ]
+        },
+        {
+          "point": "A Register function, protected by a mutex or called only in init",
+          "weight": 3,
+          "keywords": [
+            "register",
+            "mutex",
+            "init"
+          ]
+        },
+        {
+          "point": "Lookup returns an error for unknown names",
+          "weight": 2,
+          "keywords": [
+            "unknown",
+            "error"
+          ]
+        },
+        {
+          "point": "Each provider implements a common PaymentProvider interface",
+          "weight": 2,
+          "keywords": [
+            "interface",
+            "paymentprovider",
+            "common"
+          ]
+        }
+      ],
+      "modelAnswer": "Define type PaymentProvider interface { Charge(ctx, amount) error } and a registry map[string]func(Config) (PaymentProvider, error) guarded by a sync.RWMutex. A Register(name, ctor) function adds entries, usually from each provider package's init or from main explicitly, and panics on duplicates. New(name, cfg) looks the name up and returns a clear error for unknown providers. Adding a provider is a new package plus one registration, with no central switch to edit.",
+      "followUp": "Why might explicit registration in main beat init() registration?",
+      "explanation": {
+        "steps": [
+          "Common interface: PaymentProvider.",
+          "Registry: name → constructor.",
+          "Stripe and Razorpay packages call Register.",
+          "New(\"stripe\", cfg) looks up and builds."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "st",
+              "label": "stripe pkg",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "rz",
+              "label": "razorpay pkg",
+              "kind": "data",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "reg",
+              "label": "registry map (RWMutex)",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "new",
+              "label": "New(\"stripe\", cfg)",
+              "kind": "func",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "PaymentProvider",
+              "kind": "data",
+              "col": 3,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "st",
+              "to": "reg",
+              "label": "Register"
+            },
+            {
+              "from": "rz",
+              "to": "reg",
+              "label": "Register"
+            },
+            {
+              "from": "new",
+              "to": "reg",
+              "label": "lookup"
+            },
+            {
+              "from": "new",
+              "to": "p",
+              "label": ""
+            }
+          ],
+          "caption": "Providers register themselves; lookup replaces a switch."
+        }
+      }
+    },
+    {
+      "id": "pat-singleton",
+      "level": "mid",
+      "prompt": "How do you implement a thread-safe singleton in Go, and why are singletons often discouraged?",
+      "keyPoints": [
+        {
+          "point": "Use sync.Once (or sync.OnceValue) to initialize exactly once",
+          "weight": 3,
+          "keywords": [
+            "sync.once",
+            "oncevalue",
+            "exactly once"
+          ]
+        },
+        {
+          "point": "A plain if instance == nil check races under concurrency",
+          "weight": 3,
+          "keywords": [
+            "race",
+            "== nil",
+            "check"
+          ]
+        },
+        {
+          "point": "Singletons are hidden global state that hurt testing",
+          "weight": 2,
+          "keywords": [
+            "global",
+            "testing",
+            "hidden"
+          ]
+        },
+        {
+          "point": "Prefer creating it in main and passing it explicitly (dependency injection)",
+          "weight": 2,
+          "keywords": [
+            "main",
+            "pass",
+            "inject"
+          ]
+        }
+      ],
+      "modelAnswer": "The safe way is sync.Once, or in Go 1.21+, var getDB = sync.OnceValues(openDB), which runs the initializer exactly once even with concurrent callers. A plain if instance == nil { instance = new() } check is a race: two goroutines can both see nil and both initialize. That said, singletons are hidden global state: tests can't swap them and dependencies become invisible. Prefer creating the object once in main and passing it explicitly to whoever needs it.",
+      "followUp": "How would you test code that calls a package-level singleton?",
+      "explanation": {
+        "steps": [
+          "Many goroutines call GetDB().",
+          "sync.Once lets only the first run openDB.",
+          "Everyone gets the same instance.",
+          "Better: create in main, pass it down."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "g1",
+              "label": "caller 1",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "g2",
+              "label": "caller 2",
+              "kind": "goroutine",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "once",
+              "label": "sync.OnceValues(openDB)",
+              "kind": "func",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "db",
+              "label": "one *sql.DB",
+              "kind": "store",
+              "col": 2,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "g1",
+              "to": "once",
+              "label": ""
+            },
+            {
+              "from": "g2",
+              "to": "once",
+              "label": "waits",
+              "style": "dashed"
+            },
+            {
+              "from": "once",
+              "to": "db",
+              "label": "created once"
+            }
+          ],
+          "caption": "sync.Once makes lazy singletons race-free."
+        }
+      }
+    },
+    {
+      "id": "pat-singleton-race",
+      "level": "junior",
+      "prompt": "What's wrong with this lazy singleton: if instance == nil { instance = &Config{} }; return instance?",
+      "keyPoints": [
+        {
+          "point": "Two goroutines can both see nil and both create an instance",
+          "weight": 3,
+          "keywords": [
+            "both see nil",
+            "two goroutines",
+            "both create"
+          ]
+        },
+        {
+          "point": "It's a data race on the instance variable",
+          "weight": 3,
+          "keywords": [
+            "data race",
+            "race"
+          ]
+        },
+        {
+          "point": "Fix with sync.Once or initialize eagerly at package level",
+          "weight": 3,
+          "keywords": [
+            "sync.once",
+            "eager",
+            "package level",
+            "init"
+          ]
+        },
+        {
+          "point": "go test -race detects it",
+          "weight": 1,
+          "keywords": [
+            "-race"
+          ]
+        }
+      ],
+      "modelAnswer": "Under concurrency, two goroutines can both read instance as nil, both create a Config, and both write the variable, so callers get different instances and the unsynchronized read and write is a data race that go test -race reports. Fix it with sync.Once around the initialization, or simply initialize eagerly at package level or in main if it's cheap.",
+      "followUp": "Is double-checked locking with a mutex a good fix in Go?",
+      "explanation": {
+        "steps": [
+          "Goroutine A checks: nil.",
+          "Goroutine B checks: nil (A hasn't written yet).",
+          "Both create a Config; one overwrites the other.",
+          "sync.Once guarantees a single initialization."
+        ],
+        "diagram": {
+          "type": "sequence",
+          "actors": [
+            {
+              "id": "a",
+              "label": "goroutine A",
+              "kind": "goroutine"
+            },
+            {
+              "id": "v",
+              "label": "instance",
+              "kind": "store"
+            },
+            {
+              "id": "b",
+              "label": "goroutine B",
+              "kind": "goroutine"
+            }
+          ],
+          "messages": [
+            {
+              "from": "a",
+              "to": "v",
+              "label": "== nil? yes"
+            },
+            {
+              "from": "b",
+              "to": "v",
+              "label": "== nil? yes"
+            },
+            {
+              "from": "a",
+              "to": "v",
+              "label": "instance = &Config{} #1"
+            },
+            {
+              "from": "b",
+              "to": "v",
+              "label": "instance = &Config{} #2",
+              "style": "dashed"
+            }
+          ],
+          "caption": "Check-then-act without sync creates two instances."
+        }
+      }
+    },
+    {
+      "id": "pat-abstract-factory",
+      "level": "mid",
+      "prompt": "What is the abstract factory pattern, and how is it different from a plain factory function? Is it common in Go?",
+      "keyPoints": [
+        {
+          "point": "It creates a whole family of related objects that belong together",
+          "weight": 4,
+          "keywords": [
+            "family",
+            "families",
+            "belong together",
+            "related objects",
+            "matching set",
+            "set of related"
+          ]
+        },
+        {
+          "point": "A factory function creates one thing; an abstract factory is an interface with several creating methods",
+          "weight": 3,
+          "keywords": [
+            "one thing",
+            "one object",
+            "single object",
+            "several methods",
+            "interface with",
+            "one product"
+          ]
+        },
+        {
+          "point": "You swap the whole family in one place, for example real storage and in-memory storage for tests",
+          "weight": 2,
+          "keywords": [
+            "swap",
+            "in-memory",
+            "in memory",
+            "for tests",
+            "switch the whole",
+            "one place"
+          ]
+        },
+        {
+          "point": "It is rare in Go by that name; database/sql/driver has the same shape",
+          "weight": 1,
+          "keywords": [
+            "rare",
+            "rarely",
+            "not common",
+            "database/sql",
+            "driver"
+          ]
+        }
+      ],
+      "modelAnswer": "A factory function creates one thing. An abstract factory is an interface whose methods create a family of things that belong together, so you can swap the whole family in one place.\n```go\ntype UserRepo interface{ Name(id int) string }\ntype OrderRepo interface{ Total(id int) int }\n\n// Storage is the abstract factory: what it returns always fits together.\ntype Storage interface {\n\tUsers() UserRepo\n\tOrders() OrderRepo\n}\n\n// Memory is one family, for tests. Postgres would be another one.\ntype Memory struct {\n\tnames  map[int]string\n\ttotals map[int]int\n}\n\ntype memUsers struct{ m *Memory }\ntype memOrders struct{ m *Memory }\n\nfunc (u memUsers) Name(id int) string { return u.m.names[id] }\nfunc (o memOrders) Total(id int) int  { return o.m.totals[id] }\n\nfunc (m *Memory) Users() UserRepo   { return memUsers{m} }\nfunc (m *Memory) Orders() OrderRepo { return memOrders{m} }\n\n// Report depends only on the factory, never on a concrete family.\nfunc Report(s Storage, user, order int) string {\n\treturn fmt.Sprintf(\"%s: %d\", s.Users().Name(user), s.Orders().Total(order))\n}\n```\nYou rarely hear the name in Go, and most code needs only constructor functions. But the shape does appear: in database/sql/driver, a driver's Conn creates the Stmt and Tx values that match that database. I'd use it when parts from two families must never be mixed. If there is only one product, or only one family, it is just extra layers.",
+      "followUp": "How would you run a transaction across Users() and Orders() with this design?",
+      "explanation": {
+        "steps": [
+          "The caller needs a user repository and an order repository that use the same database.",
+          "Storage promises both. It is an interface with one creating method per product.",
+          "Memory returns two in-memory repositories. Postgres returns two that share a connection pool.",
+          "Report takes a Storage, so choosing another family changes one line in main."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "r",
+              "label": "Report(s Storage)",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "s",
+              "label": "Storage (factory)",
+              "kind": "store",
+              "col": 1,
+              "row": 1
+            },
+            {
+              "id": "p",
+              "label": "Postgres family",
+              "kind": "service",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "m",
+              "label": "Memory family",
+              "kind": "store",
+              "col": 2,
+              "row": 2
+            },
+            {
+              "id": "pu",
+              "label": "its Users and Orders",
+              "kind": "data",
+              "col": 3,
+              "row": 0
+            },
+            {
+              "id": "mu",
+              "label": "its Users and Orders",
+              "kind": "data",
+              "col": 3,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "r",
+              "to": "s",
+              "label": "uses"
+            },
+            {
+              "from": "s",
+              "to": "p",
+              "label": "in prod"
+            },
+            {
+              "from": "s",
+              "to": "m",
+              "label": "in tests"
+            },
+            {
+              "from": "p",
+              "to": "pu",
+              "label": "creates"
+            },
+            {
+              "from": "m",
+              "to": "mu",
+              "label": "creates"
+            }
+          ],
+          "caption": "Choose the family once. Every part it creates matches."
+        }
+      }
+    },
+    {
+      "id": "pat-abstract-factory-mismatch",
+      "level": "senior",
+      "prompt": "Your service picks its email renderer in one switch and its email sender in another, both on a provider name. In production, a SendGrid template went out through Amazon SES. How do you make that impossible? Do you need a full abstract factory?",
+      "keyPoints": [
+        {
+          "point": "Two separate choices can disagree, so make one choice that returns both parts",
+          "weight": 4,
+          "keywords": [
+            "one choice",
+            "single choice",
+            "one decision",
+            "single decision",
+            "single switch",
+            "choose once",
+            "chosen together",
+            "both parts",
+            "return both",
+            "returns both"
+          ]
+        },
+        {
+          "point": "An abstract factory does that with one type per provider",
+          "weight": 2,
+          "keywords": [
+            "abstract factory",
+            "one type per",
+            "per provider",
+            "factory interface"
+          ]
+        },
+        {
+          "point": "The lighter Go version is a struct that holds the matching functions or values",
+          "weight": 3,
+          "keywords": [
+            "struct with",
+            "struct that",
+            "a struct",
+            "struct of",
+            "functions as fields",
+            "func fields",
+            "bundle"
+          ]
+        },
+        {
+          "point": "Return an error for an unknown provider when the service starts",
+          "weight": 1,
+          "keywords": [
+            "unknown",
+            "at startup",
+            "when the service starts",
+            "fail early",
+            "return an error"
+          ]
+        }
+      ],
+      "modelAnswer": "The bug is two decisions that can disagree. I make one decision that returns both parts together. A full abstract factory, with an interface and one type per provider, would work. With only two small parts, a struct that bundles the matching functions is enough in Go:\n```go\ntype EmailProvider struct {\n\tName   string\n\tRender func(user string) string\n\tSend   func(body string) error\n}\n\nfunc NewEmailProvider(name string) (EmailProvider, error) {\n\tswitch name {\n\tcase \"ses\":\n\t\treturn EmailProvider{Name: name, Render: renderSES, Send: sendSES}, nil\n\tcase \"sendgrid\":\n\t\treturn EmailProvider{Name: name, Render: renderSendGrid, Send: sendSendGrid}, nil\n\t}\n\treturn EmailProvider{}, fmt.Errorf(\"unknown email provider %q\", name)\n}\n\nfunc (p EmailProvider) Welcome(user string) error {\n\treturn p.Send(p.Render(user)) // always from the same provider\n}\n```\nNow there is one switch, and no code path can mix the two. I call NewEmailProvider in main, so a wrong name stops the service at startup and not at the first email. I'd move to an interface with one type per provider when the parts need shared state, like an API client, or when other packages add providers.",
+      "followUp": "How would you test that every provider has both functions set?",
+      "explanation": {
+        "steps": [
+          "Switch 1 picks the renderer, switch 2 picks the sender.",
+          "Somebody changes only one of them, and the two parts no longer match.",
+          "Move both into one constructor that returns a complete set.",
+          "The rest of the code gets the set and can't pick the parts one by one."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "a",
+              "label": "switch: renderer",
+              "kind": "func",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "b",
+              "label": "switch: sender",
+              "kind": "func",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "x",
+              "label": "SendGrid body via SES",
+              "kind": "service",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "n",
+              "label": "NewEmailProvider(name)",
+              "kind": "func",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "p",
+              "label": "Render and Send together",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            },
+            {
+              "id": "w",
+              "label": "Welcome(user)",
+              "kind": "func",
+              "col": 2,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "a",
+              "to": "x",
+              "label": "",
+              "style": "dashed"
+            },
+            {
+              "from": "b",
+              "to": "x",
+              "label": "can disagree",
+              "style": "dashed"
+            },
+            {
+              "from": "n",
+              "to": "p",
+              "label": "1 choice"
+            },
+            {
+              "from": "p",
+              "to": "w",
+              "label": "always match"
+            }
+          ],
+          "caption": "One choice can't disagree with itself."
+        }
+      }
+    },
+    {
+      "id": "pat-prototype",
+      "level": "mid",
+      "prompt": "What is the prototype pattern, and how do you do it in Go? Name a place in the standard library that works this way.",
+      "keyPoints": [
+        {
+          "point": "Create a new object by copying a prepared one and then changing what differs",
+          "weight": 4,
+          "keywords": [
+            "copying",
+            "copy an existing",
+            "copy a",
+            "copy of",
+            "by cloning",
+            "clone an",
+            "clone a"
+          ]
+        },
+        {
+          "point": "In Go, give the type a Clone method",
+          "weight": 2,
+          "keywords": [
+            "clone method",
+            "clone()",
+            "a clone",
+            ".clone"
+          ]
+        },
+        {
+          "point": "Assigning a struct copies it, but slices, maps and pointers still point to the same data, so Clone must copy them",
+          "weight": 3,
+          "keywords": [
+            "shallow",
+            "slices and maps",
+            "maps and slices",
+            "share",
+            "deep copy",
+            "same data",
+            "same underlying"
+          ]
+        },
+        {
+          "point": "Standard library: http.Request.Clone, http.Transport.Clone, tls.Config.Clone, slices.Clone, maps.Clone",
+          "weight": 1,
+          "keywords": [
+            "request.clone",
+            "transport.clone",
+            "config.clone",
+            "slices.clone",
+            "maps.clone"
+          ]
+        }
+      ],
+      "modelAnswer": "You create a new object by copying a prepared one and then changing what differs. Classic versions have a Prototype interface and a registry. In Go it is usually just a Clone method. Assigning a struct already copies it, but only its top level, so Clone has to copy the slices and maps itself:\n```go\ntype Report struct {\n\tTitle   string\n\tColumns []string\n\tLabels  map[string]string\n}\n\nfunc (r *Report) Clone() *Report {\n\tc := *r // copies Title and the slice and map headers\n\tc.Columns = slices.Clone(r.Columns)\n\tc.Labels = maps.Clone(r.Labels)\n\treturn &c\n}\n\nfunc WeeklyReport(base *Report, team string) *Report {\n\tr := base.Clone()\n\tr.Title = \"Weekly: \" + team\n\tr.Labels[\"team\"] = team // base is untouched\n\treturn r\n}\n```\nThe standard library does this where a prepared value is a good starting point: http.Request.Clone, http.DefaultTransport.(*http.Transport).Clone() and tls.Config.Clone. I use it when building the value is long or expensive and most of it stays the same. For a simple struct, a constructor or a composite literal is clearer. Note that slices.Clone and maps.Clone copy one level: a slice of pointers still shares what the pointers point to.",
+      "followUp": "Why is http.DefaultTransport.Clone better than writing &http.Transport{} when you only want another timeout?",
+      "explanation": {
+        "steps": [
+          "Prepare one good Report as the prototype.",
+          "Clone copies the struct, then copies the slice and the map.",
+          "Change the title and the label on the clone.",
+          "The prototype stays as it was, ready for the next copy."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "b",
+              "label": "base report",
+              "kind": "store",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "Clone()",
+              "kind": "func",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "x",
+              "label": "Weekly: Payments",
+              "kind": "data",
+              "col": 2,
+              "row": 0
+            },
+            {
+              "id": "y",
+              "label": "Weekly: Search",
+              "kind": "data",
+              "col": 2,
+              "row": 1
+            },
+            {
+              "id": "l",
+              "label": "own Columns and Labels",
+              "kind": "data",
+              "col": 1,
+              "row": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "b",
+              "to": "c",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "x",
+              "label": "copy 1"
+            },
+            {
+              "from": "c",
+              "to": "y",
+              "label": "copy 2"
+            },
+            {
+              "from": "c",
+              "to": "l",
+              "label": "copies"
+            }
+          ],
+          "caption": "Copy a prepared value, then change only what differs."
+        }
+      }
+    },
+    {
+      "id": "pat-prototype-shallow",
+      "level": "junior",
+      "prompt": "You write cfg := base to start from a default config, then cfg.Headers[\"X-Team\"] = \"search\". Now the default config has that header too. Why, and how do you fix it? What extra problem do you get if the struct contains a sync.Mutex?",
+      "keyPoints": [
+        {
+          "point": "Assigning a struct is a shallow copy: the map in the copy is the same map",
+          "weight": 4,
+          "keywords": [
+            "shallow",
+            "same map",
+            "reference",
+            "shared map",
+            "share the map",
+            "both point",
+            "points to the same"
+          ]
+        },
+        {
+          "point": "Copy the map too, for example with maps.Clone in a Clone method",
+          "weight": 3,
+          "keywords": [
+            "maps.clone",
+            "clone",
+            "copy the map",
+            "deep copy",
+            "new map"
+          ]
+        },
+        {
+          "point": "Slices have the same problem, until an append reallocates",
+          "weight": 1,
+          "keywords": [
+            "slice"
+          ]
+        },
+        {
+          "point": "A mutex must not be copied; go vet reports it, so build a new struct and copy the fields",
+          "weight": 2,
+          "keywords": [
+            "go vet",
+            "copylocks",
+            "must not be copied",
+            "mustn't copy",
+            "never copy",
+            "can't copy a mutex",
+            "not copy",
+            "new mutex",
+            "own mutex",
+            "fresh mutex"
+          ]
+        }
+      ],
+      "modelAnswer": "cfg := base copies the struct, but a map value is only a reference to the real map. Both structs now share the same map, so a write through one is visible through the other. It is a shallow copy. I add a Clone method that copies the map as well:\n```go\ntype Config struct {\n\tmu      sync.Mutex\n\tTimeout time.Duration\n\tHeaders map[string]string\n}\n\nfunc (c *Config) Clone() *Config {\n\tc.mu.Lock()\n\tdefer c.mu.Unlock()\n\treturn &Config{ // a new struct gets its own unlocked mutex\n\t\tTimeout: c.Timeout,\n\t\tHeaders: maps.Clone(c.Headers),\n\t}\n}\n```\nWith a mutex in the struct, cfg := base is wrong for a second reason: it copies the lock in whatever state it is, so the copy may be locked forever, and the two no longer protect the same data. go vet reports it: assignment copies lock value. So Clone builds a new struct and copies the fields one by one, under the lock. Slices behave like maps here: changing an element shows up in both copies, until an append moves one of them to a new array.",
+      "followUp": "What does maps.Clone do with a map whose values are slices?",
+      "explanation": {
+        "steps": [
+          "cfg := base copies the struct field by field.",
+          "The Headers field is a reference, so both fields lead to one map.",
+          "Writing to cfg.Headers changes the map that base uses too.",
+          "maps.Clone gives the copy a map of its own."
+        ],
+        "diagram": {
+          "type": "flow",
+          "nodes": [
+            {
+              "id": "b",
+              "label": "base.Headers",
+              "kind": "data",
+              "col": 0,
+              "row": 0
+            },
+            {
+              "id": "c",
+              "label": "cfg.Headers",
+              "kind": "data",
+              "col": 0,
+              "row": 1
+            },
+            {
+              "id": "m",
+              "label": "one shared map",
+              "kind": "store",
+              "col": 1,
+              "row": 0
+            },
+            {
+              "id": "k",
+              "label": "after Clone()",
+              "kind": "func",
+              "col": 0,
+              "row": 2
+            },
+            {
+              "id": "m2",
+              "label": "a map of its own",
+              "kind": "store",
+              "col": 1,
+              "row": 2
+            }
+          ],
+          "edges": [
+            {
+              "from": "b",
+              "to": "m",
+              "label": ""
+            },
+            {
+              "from": "c",
+              "to": "m",
+              "label": "same map",
+              "style": "dashed"
+            },
+            {
+              "from": "k",
+              "to": "m2",
+              "label": "maps.Clone"
+            }
+          ],
+          "caption": "A struct copy copies the reference, not the map."
+        }
+      }
+    }
+  ]
+}
